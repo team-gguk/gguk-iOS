@@ -85,9 +85,22 @@ struct AppDependencies: MemberDeps, HomeDeps, ArchiveDeps, NotificationDeps, Lau
     init() {
         // 인증 토큰은 클라이언트가 요청마다 붙인다. 여기서 빠뜨리면 컴파일은 통과한 채
         // 인증이 필요한 API 가 전부 401 을 받는다.
+        let tokenStore = KeychainAuthTokenStore(accessGroup: SharedKeychain.accessGroup)
+        let authClient = URLSessionHTTPClient(baseURL: APIEnvironment.baseURL)
+        let tokenRefresher = AuthTokenRefresher(store: tokenStore, refreshClient: authClient)
         self.httpClient = URLSessionHTTPClient(
             baseURL: APIEnvironment.baseURL,
-            tokenProvider: FirebaseAuthTokenProvider()
+            tokenProvider: tokenRefresher
+        )
+        let legacyTokens = FirebaseLegacyTokenReader()
+        let authSessionRepository = LegacyMigratingAuthSessionRepository(
+            base: AuthSessionRepositoryImpl(
+                client: authClient,
+                store: tokenStore,
+                tokenProvider: tokenRefresher,
+                legacyToken: { await legacyTokens.currentIDToken() }
+            ),
+            legacy: legacyTokens
         )
 
         // 백엔드 미연결 단계 — 시범용 Stub UseCase 를 주입한다.
@@ -164,24 +177,30 @@ struct AppDependencies: MemberDeps, HomeDeps, ArchiveDeps, NotificationDeps, Lau
         // 공동방 생성 유도 시트: "나중에 만들래요" 를 누르면 2주 동안 띄우지 않는다(기획 001-2-1).
         self.roomCreationPromptSnooze = SnoozeSwitch(key: "roomCreationPrompt.snoozedAt", period: .days(14))
 
-        // 가입 없는 익명 인증. 구현이 Data 가 아니라 App 에 있는 건 Firebase SDK 의존을
-        // 로컬 패키지로 내리지 않기 위해서다 — SDK 어댑터는 컴포지션 루트가 갖는다.
-        self.ensureSession = DefaultEnsureSessionUseCase(repository: FirebaseAuthRepository())
+        self.ensureSession = DefaultEnsureSessionUseCase(session: authSessionRepository)
 
         // 세 프로필 유스케이스가 **같은 캐시**를 지난다 — 어느 경로로 프로필을 얻었든(앱 시작의
         // 등록 여부 판단 포함) 다음 마이페이지 진입의 첫 프레임이 채워진다.
         let profileCache = InMemoryLastKnownProfileRepository()
-        let authSession = MockAuthSession()
-        let lastKnownProfile = MockIdentityLastKnownProfileUseCase(
-            base: DefaultLastKnownProfileUseCase(cache: profileCache),
-            session: authSession
+        let profiles = ProfileRepositoryImpl(client: httpClient)
+        let accounts = AccountRepositoryImpl(client: httpClient)
+        let credentials = SocialCredentialRepositoryImpl()
+        self.lastKnownProfile = DefaultLastKnownProfileUseCase(cache: profileCache)
+        self.signIn = DefaultSocialSignInUseCase(
+            credentials: credentials,
+            session: authSessionRepository,
+            profiles: profiles,
+            cache: profileCache
         )
-        self.lastKnownProfile = lastKnownProfile
-        self.signIn = authSession
-        self.signOut = MockSignOutUseCase(session: authSession)
-        self.withdraw = MockWithdrawUseCase(session: authSession)
-        self.linkIdentity = MockLinkIdentityUseCase(session: authSession, lastKnownProfile: lastKnownProfile)
-        self.unlinkIdentity = MockUnlinkIdentityUseCase(session: authSession, lastKnownProfile: lastKnownProfile)
+        self.signOut = DefaultSignOutUseCase(session: authSessionRepository)
+        self.withdraw = DefaultWithdrawUseCase(accounts: accounts, session: authSessionRepository)
+        self.linkIdentity = DefaultLinkIdentityUseCase(
+            credentials: credentials,
+            accounts: accounts,
+            profiles: profiles,
+            cache: profileCache
+        )
+        self.unlinkIdentity = DefaultUnlinkIdentityUseCase(accounts: accounts, profiles: profiles, cache: profileCache)
 
         // 프로필 등록: 실 API(POST /api/v1/users). 등록은 인증 미들웨어를 부분만 타므로
         // (UserAPI.register 의 .unregisteredUser) 세션만 있으면 최초 진입에서도 통과한다.
@@ -192,13 +211,7 @@ struct AppDependencies: MemberDeps, HomeDeps, ArchiveDeps, NotificationDeps, Lau
 
         // 온보딩 여부 판단: 실 API(GET /api/v1/users/me). 로컬 플래그를 쓰지 않는 이유는
         // AppLaunchStore.establishSession 주석 참조.
-        self.fetchProfile = MockIdentityFetchProfileUseCase(
-            base: DefaultFetchProfileUseCase(
-                repository: ProfileRepositoryImpl(client: httpClient),
-                cache: profileCache
-            ),
-            session: authSession
-        )
+        self.fetchProfile = DefaultFetchProfileUseCase(repository: profiles, cache: profileCache)
 
         // 프로필 수정: 실 API(PATCH /api/v1/users/me). 마이페이지 프로필 설정의 저장이다.
         self.updateProfile = DefaultUpdateProfileUseCase(
@@ -266,119 +279,5 @@ struct StubFetchMemberUseCase: FetchMemberUseCase {
     func execute(id: MemberID) async throws -> Member {
         try? await Task.sleep(nanoseconds: 300_000_000)   // 로딩 상태 시범용 지연
         return Member(id: id, name: "김유빈", email: "newbean@mashup.kr")
-    }
-}
-
-final class MockAuthSession: @unchecked Sendable {
-    private let lock = NSLock()
-    private var linkedProviders: [SocialProvider] = []
-
-    var providers: [SocialProvider] {
-        lock.withLock { linkedProviders }
-    }
-
-    func applyIdentities(to profile: Profile) -> Profile {
-        let linkedAt = profile.createdAt ?? Date(timeIntervalSince1970: 0)
-        return Profile(
-            id: profile.id,
-            nickname: profile.nickname,
-            avatarColor: profile.avatarColor,
-            createdAt: profile.createdAt,
-            identities: providers.map { LinkedIdentity(provider: $0, linkedAt: linkedAt) }
-        )
-    }
-
-    func add(_ provider: SocialProvider) {
-        lock.withLock {
-            if !linkedProviders.contains(provider) {
-                linkedProviders.append(provider)
-            }
-        }
-    }
-
-    func link(_ provider: SocialProvider) throws {
-        try lock.withLock {
-            guard !linkedProviders.isEmpty else { throw DomainError.sessionExpired }
-            guard !linkedProviders.contains(provider) else { throw DomainError.providerAlreadyLinked }
-            linkedProviders.append(provider)
-        }
-    }
-
-    func unlink(_ provider: SocialProvider) throws {
-        try lock.withLock {
-            guard !linkedProviders.isEmpty else { throw DomainError.sessionExpired }
-            guard linkedProviders.count > 1 else { throw DomainError.lastIdentity }
-            linkedProviders.removeAll { $0 == provider }
-        }
-    }
-
-    func clear() {
-        lock.withLock { linkedProviders = [] }
-    }
-}
-
-extension MockAuthSession: SocialSignInUseCase {
-    func execute(provider: SocialProvider) async throws -> SocialSignInOutcome {
-        try? await Task.sleep(for: .milliseconds(300))
-        add(provider)
-        return .newMember
-    }
-}
-
-struct MockSignOutUseCase: SignOutUseCase {
-    let session: MockAuthSession
-
-    func execute() async throws {
-        session.clear()
-    }
-}
-
-struct MockWithdrawUseCase: WithdrawUseCase {
-    let session: MockAuthSession
-
-    func execute() async throws {
-        session.clear()
-    }
-}
-
-struct MockLinkIdentityUseCase: LinkIdentityUseCase {
-    let session: MockAuthSession
-    let lastKnownProfile: MockIdentityLastKnownProfileUseCase
-
-    func execute(provider: SocialProvider) async throws -> Profile {
-        try session.link(provider)
-        return lastKnownProfile.current()
-    }
-}
-
-struct MockUnlinkIdentityUseCase: UnlinkIdentityUseCase {
-    let session: MockAuthSession
-    let lastKnownProfile: MockIdentityLastKnownProfileUseCase
-
-    func execute(provider: SocialProvider) async throws -> Profile {
-        try session.unlink(provider)
-        return lastKnownProfile.current()
-    }
-}
-
-struct MockIdentityFetchProfileUseCase: FetchProfileUseCase {
-    let base: FetchProfileUseCase
-    let session: MockAuthSession
-
-    func execute() async throws -> Profile {
-        session.applyIdentities(to: try await base.execute())
-    }
-}
-
-struct MockIdentityLastKnownProfileUseCase: LastKnownProfileUseCase {
-    let base: LastKnownProfileUseCase
-    let session: MockAuthSession
-
-    func execute() -> Profile? {
-        base.execute().map(session.applyIdentities(to:))
-    }
-
-    func current() -> Profile {
-        session.applyIdentities(to: base.execute() ?? Profile(id: "", nickname: "", avatarColor: nil, createdAt: nil))
     }
 }
