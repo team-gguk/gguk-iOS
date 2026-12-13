@@ -34,7 +34,7 @@ public struct AuthSessionRepositoryImpl: AuthSessionRepository {
 
     public func signIn(with credential: SocialCredential) async throws {
         let current = store.load() == nil ? nil : await tokenProvider.token()
-        try await issue(AuthAPI.login(Self.body(for: credential), bearer: current))
+        try await issue(AuthAPI.login(SocialCredentialRequestDTO(credential), bearer: current))
     }
 
     public func signOut() async throws {
@@ -60,17 +60,6 @@ public struct AuthSessionRepositoryImpl: AuthSessionRepository {
             try store.save(tokens)
         } catch {
             throw DomainError.sessionUnavailable
-        }
-    }
-
-    private static func body(for credential: SocialCredential) -> LoginRequestDTO {
-        switch credential {
-        case .kakao(let idToken):
-            LoginRequestDTO(provider: "kakao", idToken: idToken, authorizationCode: nil)
-        case .google(let idToken):
-            LoginRequestDTO(provider: "google", idToken: idToken, authorizationCode: nil)
-        case .apple(let idToken, let authorizationCode):
-            LoginRequestDTO(provider: "apple", idToken: idToken, authorizationCode: authorizationCode)
         }
     }
 

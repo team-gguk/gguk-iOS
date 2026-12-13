@@ -7,7 +7,7 @@ enum AuthAPI {
         Endpoint(path: "\(base)/guest", method: .post, headers: authorization(bearer), auth: .none)
     }
 
-    static func login(_ body: LoginRequestDTO, bearer: String?) -> Endpoint<AuthTokenPairDTO> {
+    static func login(_ body: SocialCredentialRequestDTO, bearer: String?) -> Endpoint<AuthTokenPairDTO> {
         Endpoint(path: "\(base)/login", method: .post, headers: authorization(bearer), body: .json(body), auth: .none)
     }
 
