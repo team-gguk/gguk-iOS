@@ -1,3 +1,4 @@
+import DesignSystem
 import Foundation
 import MVI
 import SavePostUI
@@ -43,16 +44,28 @@ public struct SaveLinkDependencies: Sendable {
     public var save: @Sendable (URL, Set<String>) async throws -> Void
     /// 저장 완료 피드백을 화면에 띄워두는 시간.
     public var holdCompletion: @Sendable () async -> Void
+    public var isSignedIn: @Sendable () async -> Bool
+    public var signIn: @Sendable (MHSocialLoginProvider) async -> SaveLinkSignInResult
 
     public init(
         loadRooms: @escaping @Sendable () async throws -> [SavePostRoom],
         save: @escaping @Sendable (URL, Set<String>) async throws -> Void,
-        holdCompletion: @escaping @Sendable () async -> Void
+        holdCompletion: @escaping @Sendable () async -> Void,
+        isSignedIn: @escaping @Sendable () async -> Bool,
+        signIn: @escaping @Sendable (MHSocialLoginProvider) async -> SaveLinkSignInResult
     ) {
         self.loadRooms = loadRooms
         self.save = save
         self.holdCompletion = holdCompletion
+        self.isSignedIn = isSignedIn
+        self.signIn = signIn
     }
+}
+
+public enum SaveLinkSignInResult: Equatable, Sendable {
+    case signedIn
+    case cancelled
+    case failed
 }
 
 public struct SaveLinkState: Equatable {
@@ -69,6 +82,9 @@ public struct SaveLinkState: Equatable {
     public var isSaved = false
     /// 저장이 실패했다. 시트는 남기고 스낵바만 띄운다 — 다시 누를 수 있어야 한다.
     public var saveFailed = false
+    public var isLoginSheetPresented = false
+    public var isSignInNoticePresented = false
+    public var isSigningIn = false
 
     public init(link: SharedLinkPreview, savedRoomIDs: Set<String> = []) {
         self.link = link
@@ -98,11 +114,18 @@ public enum SaveLinkAction: Equatable {
     /// 완료 피드백을 충분히 보여줌.
     case completionShown
     case tapClose
+    case tapCreateSharedRoom
+    case signInChecked(isSignedIn: Bool)
+    case selectLoginProvider(MHSocialLoginProvider)
+    case dismissLoginSheet
+    case signInFinished(SaveLinkSignInResult)
+    case dismissSignInNotice
 }
 
 /// 목적지가 아니라 일어난 일로 이름 붙인다 — 익스텐션은 화면을 옮기는 게 아니라 자기를 끝낸다.
 public enum SaveLinkNav: Equatable, Sendable {
     case dismiss
+    case createSharedRoom
 }
 
 public typealias SaveLinkStore = Store<SaveLinkState, SaveLinkAction, SaveLinkNav>
@@ -186,8 +209,46 @@ public func saveLinkReducer(
         case .tapClose:
             // 저장 중에는 닫지 않는다 — 닫기는 익스텐션 종료(completeRequest)로 이어져
             // 진행 중인 저장 Task 가 잘린다.
-            guard !state.isSaving else { return .none }
+            guard !state.isSaving, !state.isSigningIn else { return .none }
             return .navigate(.dismiss)
+
+        case .tapCreateSharedRoom:
+            guard !state.isSaving, !state.isSaved, !state.isSigningIn,
+                  !state.isLoginSheetPresented else { return .none }
+            return .run { send in
+                send(.signInChecked(isSignedIn: await dependencies.isSignedIn()))
+            }
+
+        case .signInChecked(let isSignedIn):
+            if isSignedIn { return .navigate(.createSharedRoom) }
+            state.isSignInNoticePresented = false
+            state.isLoginSheetPresented = true
+            return .none
+
+        case .selectLoginProvider(let provider):
+            guard state.isLoginSheetPresented else { return .none }
+            state.isLoginSheetPresented = false
+            state.isSigningIn = true
+            return .run { send in
+                send(.signInFinished(await dependencies.signIn(provider)))
+            }
+
+        case .dismissLoginSheet:
+            guard state.isLoginSheetPresented else { return .none }
+            state.isLoginSheetPresented = false
+            state.isSignInNoticePresented = true
+            return .none
+
+        case .signInFinished(let result):
+            guard state.isSigningIn else { return .none }
+            state.isSigningIn = false
+            if result == .signedIn { return .navigate(.createSharedRoom) }
+            state.isSignInNoticePresented = true
+            return .none
+
+        case .dismissSignInNotice:
+            state.isSignInNoticePresented = false
+            return .none
         }
     }
 }
