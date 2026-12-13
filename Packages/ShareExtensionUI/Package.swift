@@ -14,11 +14,12 @@ let package = Package(
         .package(path: "../MVI"),
         .package(path: "../DesignSystem"),
         .package(path: "../SavePostUI"),
+        .package(path: "../LoginSheetUI"),
     ],
     targets: [
         .target(
             name: "ShareExtensionUI",
-            dependencies: ["MVI", "DesignSystem", "SavePostUI"]
+            dependencies: ["MVI", "DesignSystem", "SavePostUI", "LoginSheetUI"]
         ),
         .testTarget(
             name: "ShareExtensionUITests",
