@@ -20,6 +20,7 @@ public enum OnboardingRoute: Hashable {
 public enum OnboardingResult: Equatable, Sendable {
     case completed
     case completedWithInvite(code: String)
+    case browsedAsGuest
 }
 
 /// 온보딩 flow 1회당 **새 인스턴스**를 만들어 쓴다.
@@ -106,6 +107,7 @@ public final class OnboardingCoordinator: Coordinator {
             isBrowsingAsGuest = true
             push(.profileSetup)
         case .didSignInAsExistingMember:
+            isBrowsingAsGuest = false
             finishOnboarding()
         }
     }
@@ -149,6 +151,8 @@ public final class OnboardingCoordinator: Coordinator {
     private func finishOnboarding() {
         if let inviteCode {
             finish(.completedWithInvite(code: inviteCode))
+        } else if isBrowsingAsGuest {
+            finish(.browsedAsGuest)
         } else {
             finish(.completed)
         }

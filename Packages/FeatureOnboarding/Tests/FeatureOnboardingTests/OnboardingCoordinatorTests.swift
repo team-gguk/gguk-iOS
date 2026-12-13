@@ -304,6 +304,32 @@ struct OnboardingLoginChoiceRoutingTests {
         #expect(coord.path == [.profileSetup, .tutorial])
 
         coord.handle(TutorialNav.didFinish)
+        #expect(captured == .browsedAsGuest)
+    }
+
+    @Test("비회원 둘러보기에서 튜토리얼을 건너뛰어도 둘러보기 결과로 끝낸다")
+    func guest_skipTutorial_finishesAsGuest() {
+        let coord = OnboardingCoordinator(deps: StubOnboardingDeps())
+        var captured: OnboardingResult?
+        coord.finish.bind { captured = $0 }
+
+        coord.handle(LoginChoiceNav.didChooseBrowse)
+        coord.handle(ProfileSetupNav.didSave)
+        coord.handle(TutorialNav.didSkip)
+
+        #expect(captured == .browsedAsGuest)
+    }
+
+    @Test("둘러보기에서 돌아와 로그인하면 완주 결과로 끝낸다")
+    func guestThenSignIn_finishesAsCompleted() {
+        let coord = OnboardingCoordinator(deps: StubOnboardingDeps())
+        var captured: OnboardingResult?
+        coord.finish.bind { captured = $0 }
+
+        coord.handle(LoginChoiceNav.didChooseBrowse)
+        coord.pop()
+        coord.handle(LoginChoiceNav.didSignInAsExistingMember)
+
         #expect(captured == .completed)
     }
 

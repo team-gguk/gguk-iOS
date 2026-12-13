@@ -219,6 +219,8 @@ final class AppCoordinator {
             switch result {
             case .completed:
                 break
+            case .browsedAsGuest:
+                selectedTabID = MainTab.save.rawValue
             // 합류는 유저 등록 뒤에만 된다(서버가 미등록을 401 로 막는다). 온보딩을 마친 지금이
             // 첫 기회다. 결과가 실어 온 코드는 쓰지 않는다 — 방 id 가 붙은 보관분이 이미 있다.
             case .completedWithInvite:
