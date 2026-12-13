@@ -32,8 +32,8 @@ struct SaveLinkReducerTests {
                 await saved(url, ids)
             },
             holdCompletion: {},
-            isSignedIn: { true },
-            signIn: { _ in .signedIn }
+            fetchProfile: StubSaveLinkAuth(signedIn: true),
+            signIn: StubSaveLinkAuth(signedIn: true)
         )
     }
 
