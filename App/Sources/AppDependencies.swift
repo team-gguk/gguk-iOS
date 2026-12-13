@@ -41,6 +41,7 @@ struct AppDependencies: MemberDeps, HomeDeps, ArchiveDeps, NotificationDeps, Lau
     let transferRoomOwner: TransferRoomOwnerUseCase
     let roomCreationPromptSnooze: SnoozeSwitch
     let ensureSession: EnsureSessionUseCase
+    let signIn: SignInUseCase
     let registerProfile: RegisterProfileUseCase
     /// 앱 진입 분기(`LaunchDeps`)가 등록 여부를 묻는 데 쓴다 — 프로필이 있으면 온보딩을 마친 것이다.
     /// 마이페이지 프로필 설정(`.edit`)도 진입하면서 이걸로 현재 값을 채운다.
@@ -168,6 +169,8 @@ struct AppDependencies: MemberDeps, HomeDeps, ArchiveDeps, NotificationDeps, Lau
         let profileCache = InMemoryLastKnownProfileRepository()
         self.lastKnownProfile = DefaultLastKnownProfileUseCase(cache: profileCache)
 
+        self.signIn = MockSignInUseCase()
+
         // 프로필 등록: 실 API(POST /api/v1/users). 등록은 인증 미들웨어를 부분만 타므로
         // (UserAPI.register 의 .unregisteredUser) 세션만 있으면 최초 진입에서도 통과한다.
         self.registerProfile = DefaultRegisterProfileUseCase(
@@ -248,5 +251,11 @@ struct StubFetchMemberUseCase: FetchMemberUseCase {
     func execute(id: MemberID) async throws -> Member {
         try? await Task.sleep(nanoseconds: 300_000_000)   // 로딩 상태 시범용 지연
         return Member(id: id, name: "김유빈", email: "newbean@mashup.kr")
+    }
+}
+
+private struct MockSignInUseCase: SignInUseCase {
+    func execute(provider: SignInProvider) async throws -> SignInOutcome {
+        .newMember
     }
 }
