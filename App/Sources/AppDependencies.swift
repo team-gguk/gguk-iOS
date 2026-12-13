@@ -1,6 +1,6 @@
 import Core
-import Data
 import DesignSystem
+import Data
 import Domain
 import Feature
 import FeatureArchive
@@ -10,6 +10,7 @@ import FeatureOnboarding
 import FeatureProfile
 import Foundation
 import Networking
+import RoomCreationUI
 
 /// 컴포지션 루트(Composition Root).
 /// 앱 타깃만이 구체 타입을 알고, 의존성 그래프를 손으로 조립한다.
@@ -41,6 +42,7 @@ struct AppDependencies: MemberDeps, HomeDeps, ArchiveDeps, NotificationDeps, Lau
     let leaveRoom: LeaveRoomUseCase
     let transferRoomOwner: TransferRoomOwnerUseCase
     let roomCreationPromptSnooze: SnoozeSwitch
+    let roomCreationSignInGate: any RoomFormSignInGate = MockRoomFormSignInGate()
     let ensureSession: EnsureSessionUseCase
     let registerProfile: RegisterProfileUseCase
     /// 앱 진입 분기(`LaunchDeps`)가 등록 여부를 묻는 데 쓴다 — 프로필이 있으면 온보딩을 마친 것이다.
@@ -270,5 +272,21 @@ final class StubProfileAccountSession: ProfileAccountSession, @unchecked Sendabl
 
     func signOut() async throws {
         lock.withLock { account = nil }
+    }
+}
+
+final class MockRoomFormSignInGate: RoomFormSignInGate, @unchecked Sendable {
+    private let lock = NSLock()
+    private var signedIn = false
+
+    func isSignedIn() async -> Bool {
+        lock.withLock { signedIn }
+    }
+
+    func signIn(with provider: MHSocialLoginProvider) async -> RoomFormSignInResult {
+        try? await Task.sleep(for: .milliseconds(300))
+        guard provider == .kakao else { return .failed }
+        lock.withLock { signedIn = true }
+        return .signedIn
     }
 }
