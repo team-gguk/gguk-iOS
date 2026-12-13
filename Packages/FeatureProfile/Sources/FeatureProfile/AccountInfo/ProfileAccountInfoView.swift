@@ -1,4 +1,5 @@
 import DesignSystem
+import LoginSheetUI
 import SwiftUI
 
 struct ProfileAccountInfoScreen: View {
@@ -15,8 +16,16 @@ struct ProfileAccountInfoScreen: View {
     }
 }
 
-private struct LogoutDialog: Identifiable {
-    let id = 0
+private enum AccountDialog: Identifiable {
+    case logout
+    case unlink(MHSocialLoginProvider)
+
+    var id: String {
+        switch self {
+        case .logout: "logout"
+        case .unlink(let provider): "unlink.\(provider.rawValue)"
+        }
+    }
 }
 
 struct ProfileAccountInfoContentView: View {
@@ -36,9 +45,14 @@ struct ProfileAccountInfoContentView: View {
                     }
                     .padding(.top, Metric.titleToRowGap)
 
-                    linkRow("로그인 방법 추가", color: .mhLabelNeutral, identifier: "AccountInfo.addLoginMethod") {
+                    linkRow(
+                        "로그인 방법 추가",
+                        color: state.canAddLoginMethod ? .mhLabelNeutral : .mhLabelDisable,
+                        identifier: "AccountInfo.addLoginMethod"
+                    ) {
                         send(.tapAddLoginMethod)
                     }
+                    .disabled(!state.canAddLoginMethod)
                     .padding(.top, Metric.rowGap)
 
                     Color.mhLineNormalAlternative
@@ -61,14 +75,50 @@ struct ProfileAccountInfoContentView: View {
         }
         .background(Color.mhBackgroundNormalNormal)
         .toolbar(.hidden, for: .navigationBar)
-        .mhDialog(item: state.isLogoutDialogPresented ? LogoutDialog() : nil) { _ in
+        .mhDialog(item: dialog) { dialog in
+            makeDialog(dialog)
+        }
+        .sheet(isPresented: linkSheetBinding) {
+            LoginSheetView(
+                copy: .addLoginMethod,
+                providers: state.linkableProviders,
+                onSelect: { send(.selectLinkProvider($0)) },
+                onDismiss: { send(.dismissLinkSheet) }
+            )
+            .presentationDetents([.height(342)])
+            .presentationCornerRadius(20)
+        }
+    }
+
+    private func makeDialog(_ dialog: AccountDialog) -> MHDialog {
+        switch dialog {
+        case .logout:
             MHDialog(
                 title: "로그아웃 할까요?",
                 message: "다시 로그인하면 기록을 이어서 볼 수 있어요.",
                 cancel: MHAction("취소") { send(.dismissLogoutDialog) },
                 confirm: MHAction("로그아웃") { send(.confirmLogout) }
             )
+        case .unlink(let provider):
+            MHDialog(
+                title: "\(provider.methodName) 연결을 해제할까요?",
+                cancel: MHAction("취소") { send(.dismissUnlinkDialog) },
+                confirm: MHAction("연결 해제") { send(.confirmUnlink) }
+            )
         }
+    }
+
+    private var dialog: AccountDialog? {
+        if state.isLogoutDialogPresented { return .logout }
+        if let provider = state.unlinkTarget { return .unlink(provider) }
+        return nil
+    }
+
+    private var linkSheetBinding: Binding<Bool> {
+        Binding(
+            get: { state.isLinkSheetPresented },
+            set: { if !$0 { send(.dismissLinkSheet) } }
+        )
     }
 
     private func sectionTitle(_ title: String) -> some View {
@@ -86,10 +136,16 @@ struct ProfileAccountInfoContentView: View {
             Spacer(minLength: 0)
             if state.isLinked(provider) {
                 MHContentBadge("연결됨", variant: .outlined, color: .mhPrimaryNormal)
+                    .accessibilityIdentifier("AccountInfo.method.\(provider.rawValue).linked")
+                MHTextButton("해제", variant: .assistive, size: .body2) {
+                    send(.tapUnlink(provider))
+                }
+                .disabled(!state.canUnlink(provider))
+                .accessibilityIdentifier("AccountInfo.method.\(provider.rawValue).unlink")
             }
         }
         .frame(height: Metric.linkRowHeight)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("AccountInfo.method.\(provider.rawValue)")
     }
 
@@ -130,6 +186,13 @@ private extension MHSocialLoginProvider {
         case .google: "Google"
         }
     }
+}
+
+#Preview("계정 정보 · 다중 연결") {
+    ProfileAccountInfoContentView(
+        state: ProfileAccountInfoState(account: ProfileAccount(linkedProviders: [.kakao, .apple])),
+        send: { _ in }
+    )
 }
 
 #Preview("계정 정보") {
