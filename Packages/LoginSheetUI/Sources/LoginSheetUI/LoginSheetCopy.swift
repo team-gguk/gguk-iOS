@@ -25,6 +25,11 @@ public extension LoginSheetCopy {
         message: "친구와 함께 쓰는 기능이라 계정이 필요해요.\n로그인 후 만들기를 이어갈 수 있어요."
     )
 
+    static let inviteJoinGate = LoginSheetCopy(
+        title: "공동방에 참여하려면\n로그인이 필요해요",
+        message: "친구와 함께 쓰는 기능이라 계정이 필요해요.\n로그인 후 바로 참여할 수 있어요."
+    )
+
     static let signInOrSignUp = LoginSheetCopy(
         title: "로그인 또는 회원가입",
         message: "처음이라면 바로 가입되고,\n이미 계정이 있다면 로그인돼요.",
