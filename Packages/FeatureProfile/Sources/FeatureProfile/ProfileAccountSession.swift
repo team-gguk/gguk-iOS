@@ -14,4 +14,5 @@ public protocol ProfileAccountSession: Sendable {
     func signOut() async throws
     func link(_ provider: MHSocialLoginProvider) async throws -> ProfileAccount
     func unlink(_ provider: MHSocialLoginProvider) async throws -> ProfileAccount
+    func withdraw() async throws
 }

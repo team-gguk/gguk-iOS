@@ -283,6 +283,10 @@ final class StubProfileAccountSession: ProfileAccountSession, @unchecked Sendabl
         lock.withLock { account = nil }
     }
 
+    func withdraw() async throws {
+        lock.withLock { account = nil }
+    }
+
     func link(_ provider: MHSocialLoginProvider) async throws -> ProfileAccount {
         try lock.withLock {
             guard let current = account else { throw StubProfileAccountError.signedOut }

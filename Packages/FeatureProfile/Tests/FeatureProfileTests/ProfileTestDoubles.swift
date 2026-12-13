@@ -80,6 +80,7 @@ struct StubAccountSession: ProfileAccountSession {
     var signOutFails = false
     var linkFails = false
     var unlinkFails = false
+    var withdrawFails = false
 
     func currentAccount() -> ProfileAccount? { account }
 
@@ -100,5 +101,9 @@ struct StubAccountSession: ProfileAccountSession {
     func unlink(_ provider: MHSocialLoginProvider) async throws -> ProfileAccount {
         if unlinkFails { throw StubAccountError() }
         return ProfileAccount(linkedProviders: (account?.linkedProviders ?? []).filter { $0 != provider })
+    }
+
+    func withdraw() async throws {
+        if withdrawFails { throw StubAccountError() }
     }
 }
