@@ -304,27 +304,25 @@ extension MockAuthSession: ProfileAccountSession {
     }
 
     func withdraw() async throws {
-        lock.withLock { account = nil }
+        clear()
     }
 
     func link(_ provider: MHSocialLoginProvider) async throws -> ProfileAccount {
         try lock.withLock {
-            guard let current = account else { throw StubProfileAccountError.signedOut }
-            let linked = ProfileAccount(linkedProviders: current.linkedProviders.contains(provider)
-                ? current.linkedProviders
-                : current.linkedProviders + [provider])
-            account = linked
-            return linked
+            guard !linkedProviders.isEmpty else { throw StubProfileAccountError.signedOut }
+            if !linkedProviders.contains(provider) {
+                linkedProviders.append(provider)
+            }
+            return ProfileAccount(linkedProviders: linkedProviders)
         }
     }
 
     func unlink(_ provider: MHSocialLoginProvider) async throws -> ProfileAccount {
         try lock.withLock {
-            guard let current = account else { throw StubProfileAccountError.signedOut }
-            guard current.linkedProviders.count > 1 else { throw StubProfileAccountError.lastLoginMethod }
-            let remaining = ProfileAccount(linkedProviders: current.linkedProviders.filter { $0 != provider })
-            account = remaining
-            return remaining
+            guard !linkedProviders.isEmpty else { throw StubProfileAccountError.signedOut }
+            guard linkedProviders.count > 1 else { throw StubProfileAccountError.lastLoginMethod }
+            linkedProviders.removeAll { $0 == provider }
+            return ProfileAccount(linkedProviders: linkedProviders)
         }
     }
 }
