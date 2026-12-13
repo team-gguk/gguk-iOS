@@ -9,7 +9,7 @@ import SwiftUI
 /// 그 위에 얹히는 것이 시안 012-2/3/4 다 — 응답이 늦으면 스피너, 실패하면 스낵바.
 /// 스토리보드에는 없는 요소라 여기서만 그린다(런치스크린에는 상태가 없다).
 ///
-/// 배경이 시맨틱 컬러가 아니라 고정 흰색인 것도 스토리보드와 같은 이유다 —
+/// 배경이 시맨틱 컬러가 아니라 고정 #F7F7F8 인 것도 스토리보드와 같은 이유다 —
 /// 워드마크가 검정으로 구워져 있어 다크 모드에서 뒤집히면 보이지 않는다.
 struct LaunchSplashView: View {
     /// 세션이 늦어지는 중(시안 012-2).
@@ -19,12 +19,14 @@ struct LaunchSplashView: View {
 
     // 스토리보드 constraint 의 multiplier 를 그대로 옮긴 값이다. 한쪽만 고치면 전환이 튄다.
     private enum Ratio {
-        static let wordmarkHeight: CGFloat = 0.149421
+        static let wordmarkWidth: CGFloat = 0.670222
+        static let wordmarkAspect: CGFloat = 0.559682
         /// 스토리보드는 superview 의 centerY(= 높이의 절반)에 곱하므로 절반을 미리 반영했다.
-        static let wordmarkCenterY: CGFloat = 0.582919 / 2
-        /// 캐릭터 에셋 자체 비율(375:360). 높이가 아니라 폭에서 끌어내야 좌우 흰 여백이 없다.
-        static let charactersAspect: CGFloat = 0.96
-        static let charactersCenterY: CGFloat = 1.5567 / 2
+        static let wordmarkCenterY: CGFloat = 0.560345 / 2
+        /// 캐릭터 에셋 자체 비율. 높이가 아니라 폭에서 끌어내야 좌우 여백이 없다.
+        static let charactersAspect: CGFloat = 0.959111
+        static let charactersCenterY: CGFloat = 1.556232 / 2
+        static let background = Color(red: 0.968627, green: 0.968627, blue: 0.972549)
     }
 
     // 시안 375×812 실측.
@@ -39,12 +41,15 @@ struct LaunchSplashView: View {
             let size = proxy.size
 
             ZStack {
-                Color.white
+                Ratio.background
 
                 Image("splashWordmark")
                     .resizable()
                     .aspectRatio(contentMode: .fit)
-                    .frame(width: size.width, height: size.height * Ratio.wordmarkHeight)
+                    .frame(
+                        width: size.width * Ratio.wordmarkWidth,
+                        height: size.width * Ratio.wordmarkWidth * Ratio.wordmarkAspect
+                    )
                     .centered(in: size, atY: Ratio.wordmarkCenterY)
 
                 Image("splashCharacters")
