@@ -109,7 +109,7 @@ final class AppCoordinator {
         self.profile = ProfileCoordinator(deps: deps)
         self.launch = AppLaunchStore(
             AppLaunchState(),
-            reduce: appLaunchReducer(ensureSession: deps.ensureSession, fetchProfile: deps.fetchProfile)
+            reduce: appLaunchReducer(restoreSession: deps.restoreSession, fetchProfile: deps.fetchProfile)
         )
         // navigation 채널이 없는 flow 라(Nav == Never) observeNavigation 을 붙이지 않는다.
 

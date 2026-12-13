@@ -22,6 +22,12 @@ struct LegacyMigratingAuthSessionRepository: AuthSessionRepository {
         await base.hasSession()
     }
 
+    func restoreSession() async throws -> Bool {
+        let restored = try await base.restoreSession()
+        if restored { try? legacy.signOut() }
+        return restored
+    }
+
     func startGuest() async throws {
         try await base.startGuest()
         try? legacy.signOut()

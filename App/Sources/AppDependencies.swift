@@ -40,7 +40,8 @@ struct AppDependencies: MemberDeps, HomeDeps, ArchiveDeps, NotificationDeps, Lau
     let leaveRoom: LeaveRoomUseCase
     let transferRoomOwner: TransferRoomOwnerUseCase
     let roomCreationPromptSnooze: SnoozeSwitch
-    let ensureSession: EnsureSessionUseCase
+    let restoreSession: RestoreSessionUseCase
+    let startGuest: StartGuestSessionUseCase
     let signIn: SocialSignInUseCase
     let signOut: SignOutUseCase
     let withdraw: WithdrawUseCase
@@ -177,7 +178,8 @@ struct AppDependencies: MemberDeps, HomeDeps, ArchiveDeps, NotificationDeps, Lau
         // 공동방 생성 유도 시트: "나중에 만들래요" 를 누르면 2주 동안 띄우지 않는다(기획 001-2-1).
         self.roomCreationPromptSnooze = SnoozeSwitch(key: "roomCreationPrompt.snoozedAt", period: .days(14))
 
-        self.ensureSession = DefaultEnsureSessionUseCase(session: authSessionRepository)
+        self.restoreSession = DefaultRestoreSessionUseCase(session: authSessionRepository)
+        self.startGuest = DefaultStartGuestSessionUseCase(session: authSessionRepository)
 
         // 세 프로필 유스케이스가 **같은 캐시**를 지난다 — 어느 경로로 프로필을 얻었든(앱 시작의
         // 등록 여부 판단 포함) 다음 마이페이지 진입의 첫 프레임이 채워진다.
