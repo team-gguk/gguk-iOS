@@ -1,4 +1,5 @@
 import Core
+import DesignSystem
 import Data
 import Domain
 import Feature
@@ -9,6 +10,7 @@ import FeatureOnboarding
 import FeatureProfile
 import Foundation
 import Networking
+import RoomCreationUI
 
 /// 컴포지션 루트(Composition Root).
 /// 앱 타깃만이 구체 타입을 알고, 의존성 그래프를 손으로 조립한다.
@@ -40,6 +42,7 @@ struct AppDependencies: MemberDeps, HomeDeps, ArchiveDeps, NotificationDeps, Lau
     let leaveRoom: LeaveRoomUseCase
     let transferRoomOwner: TransferRoomOwnerUseCase
     let roomCreationPromptSnooze: SnoozeSwitch
+    let roomCreationSignInGate: any RoomFormSignInGate = MockRoomFormSignInGate()
     let ensureSession: EnsureSessionUseCase
     let signIn: SignInUseCase
     let registerProfile: RegisterProfileUseCase
@@ -54,6 +57,7 @@ struct AppDependencies: MemberDeps, HomeDeps, ArchiveDeps, NotificationDeps, Lau
     let notificationSetting: NotificationSettingUseCase
     let entryPermissions: RequestEntryPermissionsUseCase
     let locationSetting: LocationSettingUseCase
+    let accountSession: ProfileAccountSession
     /// 방 상세 거리순 정렬(004-1 ⑥)의 기준점 — "내 기준 3km" 를 재려면 내 위치가 있어야 한다.
     let currentLocation: CurrentLocationUseCase
     let fetchInviteCode: FetchInviteCodeUseCase
@@ -167,6 +171,7 @@ struct AppDependencies: MemberDeps, HomeDeps, ArchiveDeps, NotificationDeps, Lau
         // 세 프로필 유스케이스가 **같은 캐시**를 지난다 — 어느 경로로 프로필을 얻었든(앱 시작의
         // 등록 여부 판단 포함) 다음 마이페이지 진입의 첫 프레임이 채워진다.
         let profileCache = InMemoryLastKnownProfileRepository()
+        self.accountSession = StubProfileAccountSession()
         self.lastKnownProfile = DefaultLastKnownProfileUseCase(cache: profileCache)
 
         self.signIn = MockSignInUseCase()
@@ -257,5 +262,40 @@ struct StubFetchMemberUseCase: FetchMemberUseCase {
 private struct MockSignInUseCase: SignInUseCase {
     func execute(provider: SignInProvider) async throws -> SignInOutcome {
         .newMember
+    }
+}
+
+final class StubProfileAccountSession: ProfileAccountSession, @unchecked Sendable {
+    private let lock = NSLock()
+    private var account: ProfileAccount?
+
+    func currentAccount() -> ProfileAccount? {
+        lock.withLock { account }
+    }
+
+    func signIn(with provider: MHSocialLoginProvider) async throws -> ProfileAccount {
+        let signedIn = ProfileAccount(linkedProviders: [provider])
+        lock.withLock { account = signedIn }
+        return signedIn
+    }
+
+    func signOut() async throws {
+        lock.withLock { account = nil }
+    }
+}
+
+final class MockRoomFormSignInGate: RoomFormSignInGate, @unchecked Sendable {
+    private let lock = NSLock()
+    private var signedIn = false
+
+    func isSignedIn() async -> Bool {
+        lock.withLock { signedIn }
+    }
+
+    func signIn(with provider: MHSocialLoginProvider) async -> RoomFormSignInResult {
+        try? await Task.sleep(for: .milliseconds(300))
+        guard provider == .kakao else { return .failed }
+        lock.withLock { signedIn = true }
+        return .signedIn
     }
 }

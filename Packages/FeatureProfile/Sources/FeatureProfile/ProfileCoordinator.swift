@@ -9,6 +9,7 @@ import SwiftUI
 /// 연관값이 없다 — 설정 화면이 `edit` 모드로 진입하며 스스로 조회해 채운다(``ProfileMainNav``).
 public enum ProfileRoute: Hashable {
     case profileSetup
+    case accountInfo(ProfileAccount)
 }
 
 /// 탭 flow 는 앱 생존 내내 유지되므로 종료가 없다 — Output = Never.
@@ -75,11 +76,15 @@ public final class ProfileCoordinator: Coordinator {
         let store = ProfileMainStore(
             // 서버를 기다리지 않고 아는 값으로 먼저 그린다 — 이번 실행에서 이미 한 번 읽었다면
             // (앱 시작이 온보딩 여부를 판단하며 읽는다) 첫 프레임부터 이름·아바타가 채워져 있다.
-            ProfileMainState(profile: deps.lastKnownProfile.execute()),
+            ProfileMainState(
+                profile: deps.lastKnownProfile.execute(),
+                account: deps.accountSession.currentAccount()
+            ),
             reduce: profileMainReducer(
                 fetchProfile: deps.fetchProfile,
                 notification: deps.notificationSetting,
-                location: deps.locationSetting
+                location: deps.locationSetting,
+                accountSession: deps.accountSession
             ),
             handle: { [weak self] in self?.handle($0) }
         )
@@ -96,6 +101,14 @@ public final class ProfileCoordinator: Coordinator {
         )
     }
 
+    func makeAccountInfoStore(account: ProfileAccount) -> ProfileAccountInfoStore {
+        ProfileAccountInfoStore(
+            ProfileAccountInfoState(account: account),
+            reduce: profileAccountInfoReducer(accountSession: deps.accountSession),
+            handle: { [weak self] in self?.handle($0) }
+        )
+    }
+
     // MARK: - Navigation Routing
 
     func handle(_ nav: ProfileMainNav) {
@@ -107,6 +120,20 @@ public final class ProfileCoordinator: Coordinator {
         case .openSystemSettings:
             guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
             openURL(url)
+        case .pushAccountInfo(let account):
+            push(.accountInfo(account))
+        }
+    }
+
+    func handle(_ nav: ProfileAccountInfoNav) {
+        switch nav {
+        case .back:
+            pop()
+        case .didSignOut:
+            popToRoot()
+            profileMainStore().send(.signedOut)
+        case .addLoginMethod, .withdraw:
+            break
         }
     }
 

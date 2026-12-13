@@ -13,16 +13,18 @@ let package = Package(
         .package(path: "../MVI"),
         .package(path: "../DesignSystem"),
         .package(path: "../ProfileSetupUI"),
+        .package(path: "../LoginSheetUI"),
     ],
     targets: [
         .target(
             name: "FeatureProfile",
-            dependencies: ["Domain", "FlowCoordination", "MVI", "DesignSystem", "ProfileSetupUI"]
+            dependencies: ["Domain", "FlowCoordination", "MVI", "DesignSystem", "ProfileSetupUI", "LoginSheetUI"]
         ),
         .testTarget(
             name: "FeatureProfileTests",
             dependencies: [
                 "FeatureProfile",
+                "DesignSystem",
                 .product(name: "MVITestSupport", package: "MVI"),
             ]
         ),
