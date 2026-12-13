@@ -1,4 +1,5 @@
 import DesignSystem
+import Domain
 import LoginSheetUI
 import ProfileSetupUI
 import SwiftUI
@@ -52,7 +53,7 @@ public struct ProfileTabView: View {
             LoginSheetView(
                 copy: .signInOrSignUp,
                 providers: [.kakao, .apple],
-                onSelect: { coordinator.profileMainStore().send(.selectLoginProvider($0)) },
+                onSelect: { coordinator.profileMainStore().send(.selectLoginProvider(SocialProvider($0))) },
                 onDismiss: { coordinator.profileMainStore().send(.dismissLoginSheet) }
             )
             .presentationDetents([.height(342)])

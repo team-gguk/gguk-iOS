@@ -74,18 +74,16 @@ public final class ProfileCoordinator: Coordinator {
 
     func profileMainStore() -> ProfileMainStore {
         if let mainStore { return mainStore }
+        let lastKnownProfile = deps.lastKnownProfile.execute()
         let store = ProfileMainStore(
             // 서버를 기다리지 않고 아는 값으로 먼저 그린다 — 이번 실행에서 이미 한 번 읽었다면
             // (앱 시작이 온보딩 여부를 판단하며 읽는다) 첫 프레임부터 이름·아바타가 채워져 있다.
-            ProfileMainState(
-                profile: deps.lastKnownProfile.execute(),
-                account: deps.accountSession.currentAccount()
-            ),
+            ProfileMainState(profile: lastKnownProfile, account: lastKnownProfile.flatMap(ProfileAccount.init(profile:))),
             reduce: profileMainReducer(
                 fetchProfile: deps.fetchProfile,
                 notification: deps.notificationSetting,
                 location: deps.locationSetting,
-                accountSession: deps.accountSession
+                signIn: deps.signIn
             ),
             handle: { [weak self] in self?.handle($0) }
         )
@@ -105,7 +103,11 @@ public final class ProfileCoordinator: Coordinator {
     func makeAccountInfoStore(account: ProfileAccount) -> ProfileAccountInfoStore {
         ProfileAccountInfoStore(
             ProfileAccountInfoState(account: account),
-            reduce: profileAccountInfoReducer(accountSession: deps.accountSession),
+            reduce: profileAccountInfoReducer(
+                link: deps.linkIdentity,
+                unlink: deps.unlinkIdentity,
+                signOut: deps.signOut
+            ),
             handle: { [weak self] in self?.handle($0) }
         )
     }
@@ -113,7 +115,7 @@ public final class ProfileCoordinator: Coordinator {
     func makeWithdrawStore() -> ProfileWithdrawStore {
         ProfileWithdrawStore(
             ProfileWithdrawState(),
-            reduce: profileWithdrawReducer(accountSession: deps.accountSession),
+            reduce: profileWithdrawReducer(withdraw: deps.withdraw),
             handle: { [weak self] in self?.handle($0) }
         )
     }

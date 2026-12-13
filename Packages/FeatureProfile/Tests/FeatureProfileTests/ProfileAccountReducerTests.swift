@@ -1,4 +1,3 @@
-import DesignSystem
 import Domain
 import MVITestSupport
 import Testing
@@ -8,7 +7,7 @@ import Testing
 struct ProfileMainAccountReducerTests {
     private func makeStore(
         account: ProfileAccount? = nil,
-        session: ProfileAccountSession = StubAccountSession()
+        session: StubAccountSession = StubAccountSession()
     ) -> TestStore<ProfileMainState, ProfileMainAction, ProfileMainNav> {
         TestStore(
             ProfileMainState(account: account),
@@ -16,7 +15,7 @@ struct ProfileMainAccountReducerTests {
                 fetchProfile: StubFetchProfileUseCase(),
                 notification: StubNotificationSettingUseCase(),
                 location: StubLocationSettingUseCase(),
-                accountSession: session
+                signIn: session.signIn
             )
         )
     }
@@ -60,7 +59,7 @@ struct ProfileMainAccountReducerTests {
 
     @Test("L2 — 로그인에 실패하면 시트를 유지한다")
     func selectProvider_failure_keepsSheet() async {
-        let store = makeStore(session: StubAccountSession(signInFails: true))
+        let store = makeStore(session: StubAccountSession(signInError: .providerUnavailable))
 
         await store.send(.tapLoginBanner) { $0.isLoginSheetPresented = true }
         await store.send(.selectLoginProvider(.apple)) { $0.isSigningIn = true }
@@ -108,11 +107,11 @@ struct ProfileMainAccountReducerTests {
 @MainActor
 struct ProfileAccountInfoReducerTests {
     private func makeStore(
-        session: ProfileAccountSession = StubAccountSession()
+        session: StubAccountSession = StubAccountSession()
     ) -> TestStore<ProfileAccountInfoState, ProfileAccountInfoAction, ProfileAccountInfoNav> {
         TestStore(
             ProfileAccountInfoState(account: ProfileAccount(linkedProviders: [.kakao])),
-            reduce: profileAccountInfoReducer(accountSession: session)
+            reduce: profileAccountInfoReducer(link: session.link, unlink: session.unlink, signOut: session.signOut)
         )
     }
 
@@ -151,7 +150,7 @@ struct ProfileAccountInfoReducerTests {
 
     @Test("L2 — 로그아웃에 실패하면 화면에 머문다")
     func confirmLogout_failure_staysOnScreen() async {
-        let store = makeStore(session: StubAccountSession(signOutFails: true))
+        let store = makeStore(session: StubAccountSession(signOutError: .sessionExpired))
 
         await store.send(.tapLogout) { $0.isLogoutDialogPresented = true }
         await store.send(.confirmLogout) {
@@ -191,7 +190,7 @@ struct ProfileAccountCoordinatorTests {
     @Test("didSignOut nav → 루트로 돌아가 비회원 상태와 스낵바를 보인다")
     func didSignOut_popsAndSignsOut() {
         var deps = StubProfileDeps()
-        deps.accountSession = StubAccountSession(account: ProfileAccount(linkedProviders: [.kakao]))
+        deps.lastKnownProfile = StubLastKnownProfileUseCase(profile: .stub(linked: [.kakao]))
         let coord = ProfileCoordinator(deps: deps)
         coord.handle(ProfileMainNav.pushAccountInfo(ProfileAccount(linkedProviders: [.kakao])))
 
@@ -205,8 +204,97 @@ struct ProfileAccountCoordinatorTests {
     @Test("마이페이지 Store 는 현재 계정 상태로 시작한다")
     func profileMainStore_seedsAccount() {
         var deps = StubProfileDeps()
-        deps.accountSession = StubAccountSession(account: ProfileAccount(linkedProviders: [.apple]))
+        deps.lastKnownProfile = StubLastKnownProfileUseCase(profile: .stub(linked: [.apple]))
 
         #expect(ProfileCoordinator(deps: deps).profileMainStore().state.isSignedIn)
+    }
+}
+
+@MainActor
+struct ProfileMainDomainAuthReducerTests {
+    private func makeStore(
+        account: ProfileAccount? = nil,
+        fetchProfile: FetchProfileUseCase = StubFetchProfileUseCase(),
+        signIn: SocialSignInUseCase = StubSocialSignIn()
+    ) -> TestStore<ProfileMainState, ProfileMainAction, ProfileMainNav> {
+        TestStore(
+            ProfileMainState(account: account),
+            reduce: profileMainReducer(
+                fetchProfile: fetchProfile,
+                notification: StubNotificationSettingUseCase(),
+                location: StubLocationSettingUseCase(),
+                signIn: signIn
+            )
+        )
+    }
+
+    @Test("L3 — 사용자가 소셜 로그인을 취소하면 오류 없이 시트에 머문다")
+    func signInCancelled_isSilent() async {
+        let store = makeStore(signIn: StubSocialSignIn(error: .signInCancelled))
+
+        await store.send(.tapLoginBanner) { $0.isLoginSheetPresented = true }
+        await store.send(.selectLoginProvider(.kakao)) { $0.isSigningIn = true }
+        await store.receive(.signInCancelled) { $0.isSigningIn = false }
+
+        #expect(store.currentState.toast == nil)
+        store.finish()
+    }
+
+    @Test("L2 — 제공자를 쓸 수 없으면 실패로 처리하고 시트를 유지한다")
+    func providerUnavailable_failsKeepingSheet() async {
+        let store = makeStore(signIn: StubSocialSignIn(error: .providerUnavailable))
+
+        await store.send(.tapLoginBanner) { $0.isLoginSheetPresented = true }
+        await store.send(.selectLoginProvider(.apple)) { $0.isSigningIn = true }
+        await store.receive(.signInFailed) { $0.isSigningIn = false }
+
+        store.finish()
+    }
+
+    @Test("L2 — 신규 회원으로 로그인하면 프로필을 다시 읽어 연결 수단을 반영한다")
+    func newMember_refetchesProfile() async {
+        let store = makeStore(
+            fetchProfile: StubFetchProfileUseCase(profile: .stub(linked: [.apple])),
+            signIn: StubSocialSignIn(outcome: .newMember)
+        )
+        let account = ProfileAccount(linkedProviders: [.apple])
+
+        await store.send(.tapLoginBanner) { $0.isLoginSheetPresented = true }
+        await store.send(.selectLoginProvider(.apple)) { $0.isSigningIn = true }
+        await store.receive(.signedIn(account)) {
+            $0.isSigningIn = false
+            $0.isLoginSheetPresented = false
+            $0.account = account
+            $0.toastID = 1
+            $0.toast = .signedIn
+        }
+
+        store.finish()
+    }
+
+    @Test("L2 — 로그인했는데 프로필이 여전히 비회원이면 실패로 본다")
+    func signedInButGuest_fails() async {
+        let store = makeStore(signIn: StubSocialSignIn(outcome: .existingMember(.stub())))
+
+        await store.send(.tapLoginBanner) { $0.isLoginSheetPresented = true }
+        await store.send(.selectLoginProvider(.kakao)) { $0.isSigningIn = true }
+        await store.receive(.signInFailed) { $0.isSigningIn = false }
+
+        store.finish()
+    }
+
+    @Test("L1 — 프로필을 읽으면 연결 수단으로 로그인 상태를 맞춘다")
+    func profileLoaded_syncsAccount() async {
+        let store = makeStore()
+        let linked = Profile.stub(linked: [.kakao, .apple])
+
+        await store.send(.profileLoaded(linked)) {
+            $0.nickname = linked.nickname
+            $0.avatarColor = linked.avatarColor
+            $0.account = ProfileAccount(linkedProviders: [.kakao, .apple])
+        }
+        await store.send(.profileLoaded(.stub())) { $0.account = nil }
+
+        store.finish()
     }
 }
