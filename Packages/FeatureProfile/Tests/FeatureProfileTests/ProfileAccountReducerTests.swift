@@ -163,14 +163,12 @@ struct ProfileAccountInfoReducerTests {
         store.finish()
     }
 
-    @Test("L2 — 뒤로·로그인 방법 추가·회원 탈퇴는 각자의 nav 로 나간다")
+    @Test("L2 — 뒤로·회원 탈퇴는 각자의 nav 로 나간다")
     func rows_navigate() async {
         let store = makeStore()
 
         await store.send(.tapBack)
         store.receiveNavigation(.back)
-        await store.send(.tapAddLoginMethod)
-        store.receiveNavigation(.addLoginMethod)
         await store.send(.tapWithdraw)
         store.receiveNavigation(.withdraw)
 
