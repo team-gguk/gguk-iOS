@@ -1,4 +1,5 @@
 import Core
+import DesignSystem
 import Foundation
 import RoomShareUI
 import Testing
@@ -6,6 +7,11 @@ import Domain
 import PlaceDetailUI
 import RoomCreationUI
 @testable import FeatureArchive
+
+private struct StubSignInGate: RoomFormSignInGate {
+    func isSignedIn() async -> Bool { true }
+    func signIn(with provider: MHSocialLoginProvider) async -> RoomFormSignInResult { .signedIn }
+}
 
 private struct StubFetchRooms: FetchRoomsUseCase {
     func execute() async throws -> [Room] { [] }
@@ -124,6 +130,7 @@ private struct StubArchiveDeps: ArchiveDeps {
     var currentLocation: CurrentLocationUseCase = StubCurrentLocation()
     var entryPermissions: RequestEntryPermissionsUseCase = StubEntryPermissions()
     var recordPinAccess: RecordPinAccessUseCase = StubRecordPinAccess()
+    var roomCreationSignInGate: any RoomFormSignInGate = StubSignInGate()
     var roomCreationPromptSnooze = SnoozeSwitch(
         key: "ArchiveCoordinatorTests.prompt",
         period: .days(14),
