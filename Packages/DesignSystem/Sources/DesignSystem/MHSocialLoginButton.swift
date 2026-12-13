@@ -72,7 +72,7 @@ public struct MHSocialLoginButton: View {
                     .frame(width: MHSocialLoginButtonMetric.iconSize, height: MHSocialLoginButtonMetric.iconSize)
                     .foregroundStyle(provider.logoTint)
                 Text(provider.title)
-                    .mhTypography(.body1NormalBold)
+                    .mhTypography(.body2NormalBold)
                     .lineLimit(1)
             }
         }
