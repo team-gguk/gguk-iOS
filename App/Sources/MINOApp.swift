@@ -125,7 +125,7 @@ private struct OnboardingHost: View {
 
     var body: some View {
         if let onboarding {
-            ProfileSetupView(coordinator: onboarding)
+            LoginChoiceView(coordinator: onboarding)
         } else {
             // 직전 화면과 같은 스플래시라 이 한 프레임이 눈에 띄지 않는다.
             LaunchSplashView()

@@ -277,3 +277,68 @@ struct OnboardingCoordinatorTests {
         #expect(captured == .completed)
     }
 }
+
+@MainActor
+struct OnboardingLoginChoiceRoutingTests {
+    @Test("신규 회원 로그인은 프로필 설정 뒤 공동방 생성으로 이어진다")
+    func newMember_goesThroughProfileSetupToCreateRoom() {
+        let coord = OnboardingCoordinator(deps: StubOnboardingDeps())
+
+        coord.handle(LoginChoiceNav.didSignInAsNewMember)
+        #expect(coord.path == [.profileSetup])
+
+        coord.handle(ProfileSetupNav.didSave)
+        #expect(coord.path == [.profileSetup, .createRoom])
+    }
+
+    @Test("비회원 둘러보기는 프로필 설정 뒤 공동방 생성을 건너뛰고 튜토리얼로 간다")
+    func guest_skipsSharedRoomCreation() {
+        let coord = OnboardingCoordinator(deps: StubOnboardingDeps())
+        var captured: OnboardingResult?
+        coord.finish.bind { captured = $0 }
+
+        coord.handle(LoginChoiceNav.didChooseBrowse)
+        #expect(coord.path == [.profileSetup])
+
+        coord.handle(ProfileSetupNav.didSave)
+        #expect(coord.path == [.profileSetup, .tutorial])
+
+        coord.handle(TutorialNav.didFinish)
+        #expect(captured == .completed)
+    }
+
+    @Test("둘러보기에서 돌아와 로그인하면 신규 회원 흐름으로 바뀐다")
+    func guestThenSignIn_restoresMemberFlow() {
+        let coord = OnboardingCoordinator(deps: StubOnboardingDeps())
+
+        coord.handle(LoginChoiceNav.didChooseBrowse)
+        coord.pop()
+        coord.handle(LoginChoiceNav.didSignInAsNewMember)
+        coord.handle(ProfileSetupNav.didSave)
+
+        #expect(coord.path == [.profileSetup, .createRoom])
+    }
+
+    @Test("기존 회원 로그인은 온보딩을 바로 끝낸다")
+    func existingMember_finishesImmediately() {
+        let coord = OnboardingCoordinator(deps: StubOnboardingDeps())
+        var captured: OnboardingResult?
+        coord.finish.bind { captured = $0 }
+
+        coord.handle(LoginChoiceNav.didSignInAsExistingMember)
+
+        #expect(coord.path.isEmpty)
+        #expect(captured == .completed)
+    }
+
+    @Test("초대로 들어온 기존 회원은 초대 코드를 실어 끝낸다")
+    func existingMember_withInvite_finishesWithInvite() {
+        let coord = OnboardingCoordinator(deps: StubOnboardingDeps(), inviteCode: "AB12")
+        var captured: OnboardingResult?
+        coord.finish.bind { captured = $0 }
+
+        coord.handle(LoginChoiceNav.didSignInAsExistingMember)
+
+        #expect(captured == .completedWithInvite(code: "AB12"))
+    }
+}
