@@ -1,4 +1,4 @@
-import DesignSystem
+import Domain
 import MVITestSupport
 import Testing
 @testable import FeatureProfile
@@ -6,13 +6,16 @@ import Testing
 @MainActor
 struct ProfileAccountLinkReducerTests {
     private func makeStore(
-        linked: [MHSocialLoginProvider],
+        linked: [SocialProvider],
         session: StubAccountSession? = nil
     ) -> TestStore<ProfileAccountInfoState, ProfileAccountInfoAction, ProfileAccountInfoNav> {
         let account = ProfileAccount(linkedProviders: linked)
         return TestStore(
             ProfileAccountInfoState(account: account),
-            reduce: profileAccountInfoReducer(accountSession: session ?? StubAccountSession(account: account))
+            reduce: {
+                let stub = session ?? StubAccountSession(linked: linked)
+                return profileAccountInfoReducer(link: stub.link, unlink: stub.unlink, signOut: stub.signOut)
+            }()
         )
     }
 
@@ -54,11 +57,11 @@ struct ProfileAccountLinkReducerTests {
 
     @Test("L2 — 연결에 실패하면 시트를 유지한다")
     func link_failure_keepsSheet() async {
-        let store = makeStore(linked: [.kakao], session: StubAccountSession(linkFails: true))
+        let store = makeStore(linked: [.kakao], session: StubAccountSession(linked: [.kakao], linkError: .providerUnavailable))
 
         await store.send(.tapAddLoginMethod) { $0.isLinkSheetPresented = true }
         await store.send(.selectLinkProvider(.apple)) { $0.isUpdatingLink = true }
-        await store.receive(.linkFailed) { $0.isUpdatingLink = false }
+        await store.receive(.linkFailed(.providerUnavailable)) { $0.isUpdatingLink = false }
         await store.send(.dismissLinkSheet) { $0.isLinkSheetPresented = false }
 
         store.finish()
@@ -105,14 +108,14 @@ struct ProfileAccountLinkReducerTests {
 
     @Test("L2 — 해제에 실패하면 연결 상태를 유지한다")
     func unlink_failure() async {
-        let store = makeStore(linked: [.kakao, .apple], session: StubAccountSession(unlinkFails: true))
+        let store = makeStore(linked: [.kakao, .apple], session: StubAccountSession(linked: [.kakao, .apple], unlinkError: .unknown))
 
         await store.send(.tapUnlink(.kakao)) { $0.unlinkTarget = .kakao }
         await store.send(.confirmUnlink) {
             $0.unlinkTarget = nil
             $0.isUpdatingLink = true
         }
-        await store.receive(.unlinkFailed) { $0.isUpdatingLink = false }
+        await store.receive(.unlinkFailed(.unknown)) { $0.isUpdatingLink = false }
 
         store.finish()
     }
@@ -129,11 +132,69 @@ struct ProfileAccountLinkReducerTests {
 }
 
 @MainActor
+struct ProfileAccountLinkDomainErrorTests {
+    private func makeStore(
+        linked: [SocialProvider],
+        session: StubAccountSession
+    ) -> TestStore<ProfileAccountInfoState, ProfileAccountInfoAction, ProfileAccountInfoNav> {
+        TestStore(
+            ProfileAccountInfoState(account: ProfileAccount(linkedProviders: linked)),
+            reduce: profileAccountInfoReducer(link: session.link, unlink: session.unlink, signOut: session.signOut)
+        )
+    }
+
+    @Test("L3 — 연결 중 소셜 로그인을 취소하면 오류 없이 시트에 머문다")
+    func link_cancelled_isSilent() async {
+        let store = makeStore(linked: [.kakao], session: StubAccountSession(linked: [.kakao], linkError: .signInCancelled))
+
+        await store.send(.tapAddLoginMethod) { $0.isLinkSheetPresented = true }
+        await store.send(.selectLinkProvider(.apple)) { $0.isUpdatingLink = true }
+        await store.receive(.linkCancelled) { $0.isUpdatingLink = false }
+
+        #expect(store.currentState.isLinkSheetPresented)
+        store.finish()
+    }
+
+    @Test(
+        "L2 — 이미 다른 계정에 연결됐거나 쓸 수 없는 제공자는 연결 실패로 시트를 유지한다",
+        arguments: [DomainError.identityAlreadyLinked, .providerAlreadyLinked, .providerUnavailable]
+    )
+    func link_domainFailure_keepsSheet(error: DomainError) async {
+        let store = makeStore(linked: [.kakao], session: StubAccountSession(linked: [.kakao], linkError: error))
+
+        await store.send(.tapAddLoginMethod) { $0.isLinkSheetPresented = true }
+        await store.send(.selectLinkProvider(.apple)) { $0.isUpdatingLink = true }
+        await store.receive(.linkFailed(error)) { $0.isUpdatingLink = false }
+
+        #expect(store.currentState.account == ProfileAccount(linkedProviders: [.kakao]))
+        store.finish()
+    }
+
+    @Test("L2 — 서버가 마지막 로그인 수단이라며 해제를 거절하면 연결 상태를 유지한다")
+    func unlink_lastIdentity_keepsAccount() async {
+        let store = makeStore(
+            linked: [.kakao, .apple],
+            session: StubAccountSession(linked: [.kakao, .apple], unlinkError: .lastIdentity)
+        )
+
+        await store.send(.tapUnlink(.apple)) { $0.unlinkTarget = .apple }
+        await store.send(.confirmUnlink) {
+            $0.unlinkTarget = nil
+            $0.isUpdatingLink = true
+        }
+        await store.receive(.unlinkFailed(.lastIdentity)) { $0.isUpdatingLink = false }
+
+        #expect(store.currentState.account == ProfileAccount(linkedProviders: [.kakao, .apple]))
+        store.finish()
+    }
+}
+
+@MainActor
 struct ProfileAccountLinkCoordinatorTests {
     @Test("accountChanged nav → 마이페이지 계정이 갱신되고 화면은 머문다")
     func accountChanged_updatesMain() {
         var deps = StubProfileDeps()
-        deps.accountSession = StubAccountSession(account: ProfileAccount(linkedProviders: [.kakao]))
+        deps.lastKnownProfile = StubLastKnownProfileUseCase(profile: .stub(linked: [.kakao]))
         let coord = ProfileCoordinator(deps: deps)
         coord.handle(ProfileMainNav.pushAccountInfo(ProfileAccount(linkedProviders: [.kakao])))
         let linked = ProfileAccount(linkedProviders: [.kakao, .apple])

@@ -1,6 +1,5 @@
 import Core
 import Data
-import DesignSystem
 import Domain
 import Foundation
 import Networking
@@ -25,32 +24,35 @@ struct ShareExtensionDependencies {
         self.saveLink = DefaultSaveLinkToRoomsUseCase(repository: SaveLinkRepositoryImpl(client: client))
     }
 
-    /// UseCase → 화면이 받는 클로저로 옮긴다. `ShareExtensionUI` 는 공용 UI 레이어라
-    /// `Domain` 을 알지 않으므로, 이 변환이 조립부의 몫이다.
     func makeSaveLinkDependencies() -> SaveLinkDependencies {
         SaveLinkDependencies(
             loadRooms: { try await fetchRooms.execute().map(SavePostRoom.init(_:)) },
             save: { url, roomIDs in try await saveLink.execute(url: url, roomIDs: roomIDs) },
             // 완료 스낵바를 읽을 시간. 이만큼 지나면 익스텐션이 스스로 닫힌다.
             holdCompletion: { try? await Task.sleep(for: .seconds(1.2)) },
-            isSignedIn: { [authSession] in authSession.isSignedIn() },
-            signIn: { [authSession] provider in await authSession.signIn(with: provider) }
+            fetchProfile: authSession,
+            signIn: authSession
         )
     }
 }
 
 final class ShareExtensionMockAuthSession: @unchecked Sendable {
     private let lock = NSLock()
-    private var signedIn = false
+    private var provider: SocialProvider?
+}
 
-    func isSignedIn() -> Bool {
-        lock.withLock { signedIn }
+extension ShareExtensionMockAuthSession: FetchProfileUseCase {
+    func execute() async throws -> Profile {
+        let identities = lock.withLock { provider.map { [LinkedIdentity(provider: $0, linkedAt: Date())] } ?? [] }
+        return Profile(id: "", nickname: "", avatarColor: nil, createdAt: nil, identities: identities)
     }
+}
 
-    func signIn(with provider: MHSocialLoginProvider) async -> SaveLinkSignInResult {
+extension ShareExtensionMockAuthSession: SocialSignInUseCase {
+    func execute(provider: SocialProvider) async throws -> SocialSignInOutcome {
         try? await Task.sleep(for: .milliseconds(300))
-        guard provider == .kakao else { return .failed }
-        lock.withLock { signedIn = true }
-        return .signedIn
+        guard provider == .kakao else { throw DomainError.providerUnavailable }
+        lock.withLock { self.provider = provider }
+        return .newMember
     }
 }

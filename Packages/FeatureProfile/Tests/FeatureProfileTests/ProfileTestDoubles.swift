@@ -1,14 +1,18 @@
-import DesignSystem
 import Domain
+import Foundation
 @testable import FeatureProfile
 
 /// 테스트가 쓰는 기준 프로필. 서버가 주는 모양 그대로다(아바타는 색으로 온다).
 extension Profile {
     static func stub(
         nickname: String = "홍길동",
-        avatarColor: AvatarColor? = .pink
+        avatarColor: AvatarColor? = .pink,
+        linked: [SocialProvider] = []
     ) -> Profile {
-        Profile(id: "user-1", nickname: nickname, avatarColor: avatarColor, createdAt: nil)
+        Profile(
+            id: "user-1", nickname: nickname, avatarColor: avatarColor, createdAt: nil,
+            identities: linked.map { LinkedIdentity(provider: $0, linkedAt: Date(timeIntervalSince1970: 0)) }
+        )
     }
 }
 
@@ -69,41 +73,73 @@ struct StubProfileDeps: ProfileDeps {
     var updateProfile: UpdateProfileUseCase = StubUpdateProfileUseCase()
     var notificationSetting: NotificationSettingUseCase = StubNotificationSettingUseCase()
     var locationSetting: LocationSettingUseCase = StubLocationSettingUseCase()
-    var accountSession: ProfileAccountSession = StubAccountSession()
+    var accountSession = StubAccountSession()
+
+    var signIn: SocialSignInUseCase { accountSession.signIn }
+    var signOut: SignOutUseCase { accountSession.signOut }
+    var withdraw: WithdrawUseCase { accountSession.withdraw }
+    var linkIdentity: LinkIdentityUseCase { accountSession.link }
+    var unlinkIdentity: UnlinkIdentityUseCase { accountSession.unlink }
 }
 
-struct StubAccountError: Error {}
+struct StubAccountSession {
+    var linked: [SocialProvider] = []
+    var signInOutcome: SocialSignInOutcome?
+    var signInError: DomainError?
+    var signOutError: DomainError?
+    var linkError: DomainError?
+    var unlinkError: DomainError?
+    var withdrawError: DomainError?
 
-struct StubAccountSession: ProfileAccountSession {
-    var account: ProfileAccount?
-    var signInFails = false
-    var signOutFails = false
-    var linkFails = false
-    var unlinkFails = false
-    var withdrawFails = false
+    var signIn: SocialSignInUseCase { StubSocialSignIn(outcome: signInOutcome, error: signInError) }
+    var signOut: SignOutUseCase { StubSignOut(error: signOutError) }
+    var withdraw: WithdrawUseCase { StubWithdraw(error: withdrawError) }
+    var link: LinkIdentityUseCase { StubLinkIdentity(linked: linked, error: linkError) }
+    var unlink: UnlinkIdentityUseCase { StubUnlinkIdentity(linked: linked, error: unlinkError) }
+}
 
-    func currentAccount() -> ProfileAccount? { account }
+struct StubSocialSignIn: SocialSignInUseCase {
+    var outcome: SocialSignInOutcome?
+    var error: DomainError?
 
-    func signIn(with provider: MHSocialLoginProvider) async throws -> ProfileAccount {
-        if signInFails { throw StubAccountError() }
-        return ProfileAccount(linkedProviders: [provider])
+    func execute(provider: SocialProvider) async throws -> SocialSignInOutcome {
+        if let error { throw error }
+        return outcome ?? .existingMember(.stub(linked: [provider]))
     }
+}
 
-    func signOut() async throws {
-        if signOutFails { throw StubAccountError() }
+struct StubSignOut: SignOutUseCase {
+    var error: DomainError?
+
+    func execute() async throws {
+        if let error { throw error }
     }
+}
 
-    func link(_ provider: MHSocialLoginProvider) async throws -> ProfileAccount {
-        if linkFails { throw StubAccountError() }
-        return ProfileAccount(linkedProviders: (account?.linkedProviders ?? []) + [provider])
+struct StubWithdraw: WithdrawUseCase {
+    var error: DomainError?
+
+    func execute() async throws {
+        if let error { throw error }
     }
+}
 
-    func unlink(_ provider: MHSocialLoginProvider) async throws -> ProfileAccount {
-        if unlinkFails { throw StubAccountError() }
-        return ProfileAccount(linkedProviders: (account?.linkedProviders ?? []).filter { $0 != provider })
+struct StubLinkIdentity: LinkIdentityUseCase {
+    var linked: [SocialProvider]
+    var error: DomainError?
+
+    func execute(provider: SocialProvider) async throws -> Profile {
+        if let error { throw error }
+        return .stub(linked: linked + [provider])
     }
+}
 
-    func withdraw() async throws {
-        if withdrawFails { throw StubAccountError() }
+struct StubUnlinkIdentity: UnlinkIdentityUseCase {
+    var linked: [SocialProvider]
+    var error: DomainError?
+
+    func execute(provider: SocialProvider) async throws -> Profile {
+        if let error { throw error }
+        return .stub(linked: linked.filter { $0 != provider })
     }
 }

@@ -8,9 +8,17 @@ import PlaceDetailUI
 import RoomCreationUI
 @testable import FeatureArchive
 
-private struct StubSignInGate: RoomFormSignInGate {
-    func isSignedIn() async -> Bool { true }
-    func signIn(with provider: MHSocialLoginProvider) async -> RoomFormSignInResult { .signedIn }
+private struct StubFetchProfile: FetchProfileUseCase {
+    func execute() async throws -> Profile {
+        Profile(
+            id: "u1", nickname: "민호", avatarColor: nil, createdAt: nil,
+            identities: [LinkedIdentity(provider: .kakao, linkedAt: Date(timeIntervalSince1970: 0))]
+        )
+    }
+}
+
+private struct StubSocialSignIn: SocialSignInUseCase {
+    func execute(provider: SocialProvider) async throws -> SocialSignInOutcome { .newMember }
 }
 
 private struct StubFetchRooms: FetchRoomsUseCase {
@@ -130,7 +138,8 @@ private struct StubArchiveDeps: ArchiveDeps {
     var currentLocation: CurrentLocationUseCase = StubCurrentLocation()
     var entryPermissions: RequestEntryPermissionsUseCase = StubEntryPermissions()
     var recordPinAccess: RecordPinAccessUseCase = StubRecordPinAccess()
-    var roomCreationSignInGate: any RoomFormSignInGate = StubSignInGate()
+    var fetchProfile: FetchProfileUseCase = StubFetchProfile()
+    var signIn: SocialSignInUseCase = StubSocialSignIn()
     var roomCreationPromptSnooze = SnoozeSwitch(
         key: "ArchiveCoordinatorTests.prompt",
         period: .days(14),

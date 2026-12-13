@@ -1,4 +1,3 @@
-import DesignSystem
 import Domain
 import Foundation
 import MVI
@@ -106,8 +105,9 @@ public enum ProfileMainAction: Equatable {
     case accountChanged(ProfileAccount)
     case tapLoginBanner
     case dismissLoginSheet
-    case selectLoginProvider(MHSocialLoginProvider)
+    case selectLoginProvider(SocialProvider)
     case signedIn(ProfileAccount)
+    case signInCancelled
     case signInFailed
     case signedOut
     case withdrawn
@@ -134,7 +134,7 @@ public func profileMainReducer(
     fetchProfile: FetchProfileUseCase,
     notification: NotificationSettingUseCase,
     location: LocationSettingUseCase,
-    accountSession: ProfileAccountSession
+    signIn: SocialSignInUseCase
 ) -> (inout ProfileMainState, ProfileMainAction) -> Effect<ProfileMainAction, ProfileMainNav> {
     { state, action in
         switch action {
@@ -152,6 +152,7 @@ public func profileMainReducer(
         case .profileLoaded(let profile):
             state.nickname = profile.nickname
             state.avatarColor = profile.avatarColor
+            state.account = ProfileAccount(profile: profile)
             return .none
 
         // **마지막으로 읽은 값을 지우지 않는다.** 재조회는 복귀할 때마다 일어나므로 이 경로는
@@ -257,9 +258,20 @@ public func profileMainReducer(
             state.isSigningIn = true
             return .run { send in
                 do {
-                    send(.signedIn(try await accountSession.signIn(with: provider)))
+                    let profile: Profile
+                    switch try await signIn.execute(provider: provider) {
+                    case .existingMember(let member): profile = member
+                    case .newMember: profile = try await fetchProfile.execute()
+                    }
+                    guard let account = ProfileAccount(profile: profile) else {
+                        send(.signInFailed)
+                        return
+                    }
+                    send(.signedIn(account))
                 } catch is CancellationError {
                     return
+                } catch DomainError.signInCancelled {
+                    send(.signInCancelled)
                 } catch {
                     send(.signInFailed)
                 }
@@ -277,7 +289,7 @@ public func profileMainReducer(
             state.toast = .signedIn
             return .none
 
-        case .signInFailed:
+        case .signInCancelled, .signInFailed:
             state.isSigningIn = false
             return .none
 

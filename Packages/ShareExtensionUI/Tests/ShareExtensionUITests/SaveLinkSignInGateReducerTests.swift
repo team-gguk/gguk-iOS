@@ -1,4 +1,4 @@
-import DesignSystem
+import Domain
 import Foundation
 import MVITestSupport
 import SavePostUI
@@ -9,26 +9,17 @@ private let gateRooms = [
     SavePostRoom(id: "1", name: "내 방", placeCount: 3, thumbnail: .myRoom),
 ]
 
-private final class SignInRecorder: @unchecked Sendable {
-    var providers: [MHSocialLoginProvider] = []
-}
-
 @MainActor
 struct SaveLinkSignInGateReducerTests {
     private static func makeStore(
-        signedIn: Bool = false,
-        result: SaveLinkSignInResult = .signedIn,
-        recorder: SignInRecorder = SignInRecorder()
+        auth: StubSaveLinkAuth = StubSaveLinkAuth()
     ) -> TestStore<SaveLinkState, SaveLinkAction, SaveLinkNav> {
         let dependencies = SaveLinkDependencies(
             loadRooms: { gateRooms },
             save: { _, _ in },
             holdCompletion: {},
-            isSignedIn: { signedIn },
-            signIn: { provider in
-                recorder.providers.append(provider)
-                return result
-            }
+            fetchProfile: auth,
+            signIn: auth
         )
         var state = SaveLinkState(link: SharedLinkPreview(url: URL(string: "https://example.com/p/1")!))
         state.rooms = .loaded(gateRooms)
@@ -37,7 +28,7 @@ struct SaveLinkSignInGateReducerTests {
 
     @Test("L1 — 로그인 상태면 시트 없이 공동방 생성으로 넘어간다")
     func signedIn_proceeds() async {
-        let store = Self.makeStore(signedIn: true)
+        let store = Self.makeStore(auth: StubSaveLinkAuth(signedIn: true))
         await store.send(.tapCreateSharedRoom)
         await store.receive(.signInChecked(isSignedIn: true))
         store.receiveNavigation(.createSharedRoom)
@@ -46,8 +37,8 @@ struct SaveLinkSignInGateReducerTests {
 
     @Test("L2 — 비회원은 로그인 시트를 보고, 성공하면 공동방 생성으로 이어진다")
     func guest_signInSuccess_proceeds() async {
-        let recorder = SignInRecorder()
-        let store = Self.makeStore(recorder: recorder)
+        let auth = StubSaveLinkAuth()
+        let store = Self.makeStore(auth: auth)
         await store.send(.tapCreateSharedRoom)
         await store.receive(.signInChecked(isSignedIn: false)) { $0.isLoginSheetPresented = true }
         await store.send(.selectLoginProvider(.kakao)) {
@@ -56,7 +47,7 @@ struct SaveLinkSignInGateReducerTests {
         }
         await store.receive(.signInFinished(.signedIn)) { $0.isSigningIn = false }
         store.receiveNavigation(.createSharedRoom)
-        #expect(recorder.providers == [.kakao])
+        #expect(auth.providers == [.kakao])
         store.finish()
     }
 
@@ -76,7 +67,7 @@ struct SaveLinkSignInGateReducerTests {
 
     @Test("L3 — 로그인이 실패하면 안내만 띄우고 머문다")
     func guest_signInFailed_stays() async {
-        let store = Self.makeStore(result: .failed)
+        let store = Self.makeStore(auth: StubSaveLinkAuth(error: .providerUnavailable))
         await store.send(.tapCreateSharedRoom)
         await store.receive(.signInChecked(isSignedIn: false)) { $0.isLoginSheetPresented = true }
         await store.send(.selectLoginProvider(.apple)) {
@@ -99,11 +90,46 @@ struct SaveLinkSignInGateReducerTests {
             loadRooms: { gateRooms },
             save: { _, _ in },
             holdCompletion: {},
-            isSignedIn: { false },
-            signIn: { _ in .signedIn }
+            fetchProfile: StubSaveLinkAuth(),
+            signIn: StubSaveLinkAuth()
         )))
         await store.send(.tapClose)
         await store.send(.tapCreateSharedRoom)
+        store.finish()
+    }
+
+    @Test("L3 — 사용자가 소셜 로그인을 취소하면 실패 없이 취소로 받아 안내만 띄운다")
+    func guest_signInCancelled_isCancelled() async {
+        let store = Self.makeStore(auth: StubSaveLinkAuth(error: .signInCancelled))
+        await store.send(.tapCreateSharedRoom)
+        await store.receive(.signInChecked(isSignedIn: false)) { $0.isLoginSheetPresented = true }
+        await store.send(.selectLoginProvider(.kakao)) {
+            $0.isLoginSheetPresented = false
+            $0.isSigningIn = true
+        }
+        await store.receive(.signInFinished(.cancelled)) {
+            $0.isSigningIn = false
+            $0.isSignInNoticePresented = true
+        }
+        store.finish()
+    }
+
+    @Test("L1 — 프로필을 읽지 못하면 비로그인으로 보고 로그인 시트를 띄운다")
+    func profileFetchFailure_showsLoginSheet() async {
+        struct Failing: FetchProfileUseCase {
+            func execute() async throws -> Profile { throw DomainError.profileFetchFailed }
+        }
+        var state = SaveLinkState(link: SharedLinkPreview(url: URL(string: "https://example.com/p/1")!))
+        state.rooms = .loaded(gateRooms)
+        let store = TestStore(state, reduce: saveLinkReducer(SaveLinkDependencies(
+            loadRooms: { gateRooms },
+            save: { _, _ in },
+            holdCompletion: {},
+            fetchProfile: Failing(),
+            signIn: StubSaveLinkAuth()
+        )))
+        await store.send(.tapCreateSharedRoom)
+        await store.receive(.signInChecked(isSignedIn: false)) { $0.isLoginSheetPresented = true }
         store.finish()
     }
 }

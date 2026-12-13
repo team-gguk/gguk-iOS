@@ -1,4 +1,4 @@
-import DesignSystem
+import Domain
 import MVI
 
 public struct ProfileAccountInfoState: Equatable {
@@ -6,7 +6,7 @@ public struct ProfileAccountInfoState: Equatable {
     public var isLogoutDialogPresented: Bool
     public var isSigningOut: Bool
     public var isLinkSheetPresented: Bool
-    public var unlinkTarget: MHSocialLoginProvider?
+    public var unlinkTarget: SocialProvider?
     public var isUpdatingLink: Bool
 
     public init(account: ProfileAccount) {
@@ -18,19 +18,19 @@ public struct ProfileAccountInfoState: Equatable {
         self.isUpdatingLink = false
     }
 
-    public var loginMethods: [MHSocialLoginProvider] { [.kakao, .apple] }
+    public var loginMethods: [SocialProvider] { [.kakao, .apple] }
 
-    public var linkableProviders: [MHSocialLoginProvider] {
+    public var linkableProviders: [SocialProvider] {
         loginMethods.filter { !isLinked($0) }
     }
 
     public var canAddLoginMethod: Bool { !linkableProviders.isEmpty }
 
-    public func isLinked(_ provider: MHSocialLoginProvider) -> Bool {
+    public func isLinked(_ provider: SocialProvider) -> Bool {
         account.linkedProviders.contains(provider)
     }
 
-    public func canUnlink(_ provider: MHSocialLoginProvider) -> Bool {
+    public func canUnlink(_ provider: SocialProvider) -> Bool {
         isLinked(provider) && account.linkedProviders.count > 1
     }
 }
@@ -39,14 +39,15 @@ public enum ProfileAccountInfoAction: Equatable {
     case tapBack
     case tapAddLoginMethod
     case dismissLinkSheet
-    case selectLinkProvider(MHSocialLoginProvider)
+    case selectLinkProvider(SocialProvider)
     case linked(ProfileAccount)
-    case linkFailed
-    case tapUnlink(MHSocialLoginProvider)
+    case linkCancelled
+    case linkFailed(DomainError)
+    case tapUnlink(SocialProvider)
     case dismissUnlinkDialog
     case confirmUnlink
     case unlinked(ProfileAccount)
-    case unlinkFailed
+    case unlinkFailed(DomainError)
     case tapLogout
     case dismissLogoutDialog
     case confirmLogout
@@ -65,7 +66,9 @@ public enum ProfileAccountInfoNav: Equatable, Sendable {
 public typealias ProfileAccountInfoStore = Store<ProfileAccountInfoState, ProfileAccountInfoAction, ProfileAccountInfoNav>
 
 public func profileAccountInfoReducer(
-    accountSession: ProfileAccountSession
+    link: LinkIdentityUseCase,
+    unlink: UnlinkIdentityUseCase,
+    signOut: SignOutUseCase
 ) -> (inout ProfileAccountInfoState, ProfileAccountInfoAction) -> Effect<ProfileAccountInfoAction, ProfileAccountInfoNav> {
     { state, action in
         switch action {
@@ -86,11 +89,13 @@ public func profileAccountInfoReducer(
             state.isUpdatingLink = true
             return .run { send in
                 do {
-                    send(.linked(try await accountSession.link(provider)))
+                    send(.linked(ProfileAccount(linkedProviders: try await link.execute(provider: provider).linkedProviders)))
                 } catch is CancellationError {
                     return
+                } catch DomainError.signInCancelled {
+                    send(.linkCancelled)
                 } catch {
-                    send(.linkFailed)
+                    send(.linkFailed(error as? DomainError ?? .unknown))
                 }
             }
 
@@ -100,7 +105,7 @@ public func profileAccountInfoReducer(
             state.account = account
             return .navigate(.accountChanged(account))
 
-        case .linkFailed:
+        case .linkCancelled, .linkFailed:
             state.isUpdatingLink = false
             return .none
 
@@ -120,11 +125,11 @@ public func profileAccountInfoReducer(
             state.isUpdatingLink = true
             return .run { send in
                 do {
-                    send(.unlinked(try await accountSession.unlink(provider)))
+                    send(.unlinked(ProfileAccount(linkedProviders: try await unlink.execute(provider: provider).linkedProviders)))
                 } catch is CancellationError {
                     return
                 } catch {
-                    send(.unlinkFailed)
+                    send(.unlinkFailed(error as? DomainError ?? .unknown))
                 }
             }
 
@@ -154,7 +159,7 @@ public func profileAccountInfoReducer(
             state.isSigningOut = true
             return .run { send in
                 do {
-                    try await accountSession.signOut()
+                    try await signOut.execute()
                     send(.signedOut)
                 } catch is CancellationError {
                     return

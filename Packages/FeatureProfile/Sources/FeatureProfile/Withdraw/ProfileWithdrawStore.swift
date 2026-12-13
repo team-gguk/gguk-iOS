@@ -1,3 +1,4 @@
+import Domain
 import MVI
 
 public struct ProfileWithdrawState: Equatable {
@@ -32,7 +33,7 @@ public enum ProfileWithdrawNav: Equatable, Sendable {
 public typealias ProfileWithdrawStore = Store<ProfileWithdrawState, ProfileWithdrawAction, ProfileWithdrawNav>
 
 public func profileWithdrawReducer(
-    accountSession: ProfileAccountSession
+    withdraw: WithdrawUseCase
 ) -> (inout ProfileWithdrawState, ProfileWithdrawAction) -> Effect<ProfileWithdrawAction, ProfileWithdrawNav> {
     { state, action in
         switch action {
@@ -59,7 +60,7 @@ public func profileWithdrawReducer(
             state.isWithdrawing = true
             return .run { send in
                 do {
-                    try await accountSession.withdraw()
+                    try await withdraw.execute()
                     send(.withdrawn)
                 } catch is CancellationError {
                     return

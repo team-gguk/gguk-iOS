@@ -5,9 +5,9 @@ import Testing
 @MainActor
 struct ProfileWithdrawReducerTests {
     private func makeStore(
-        session: ProfileAccountSession = StubAccountSession()
+        session: StubAccountSession = StubAccountSession()
     ) -> TestStore<ProfileWithdrawState, ProfileWithdrawAction, ProfileWithdrawNav> {
-        TestStore(ProfileWithdrawState(), reduce: profileWithdrawReducer(accountSession: session))
+        TestStore(ProfileWithdrawState(), reduce: profileWithdrawReducer(withdraw: session.withdraw))
     }
 
     @Test("L1 — 동의 전에는 탈퇴하기가 비활성이고 눌러도 확인창이 뜨지 않는다")
@@ -60,7 +60,7 @@ struct ProfileWithdrawReducerTests {
 
     @Test("L3 — 탈퇴에 실패하면 동의를 유지한 채 화면에 머문다")
     func confirmWithdraw_failure_staysOnScreen() async {
-        let store = makeStore(session: StubAccountSession(withdrawFails: true))
+        let store = makeStore(session: StubAccountSession(withdrawError: .unknown))
 
         await store.send(.toggleAgreement) { $0.isAgreed = true }
         await store.send(.tapWithdraw) { $0.isConfirmDialogPresented = true }
@@ -101,7 +101,7 @@ struct ProfileWithdrawCoordinatorTests {
     @Test("didWithdraw nav → 루트로 돌아가 비회원 상태와 탈퇴 스낵바를 보인다")
     func didWithdraw_popsAndShowsGuest() {
         var deps = StubProfileDeps()
-        deps.accountSession = StubAccountSession(account: ProfileAccount(linkedProviders: [.kakao]))
+        deps.lastKnownProfile = StubLastKnownProfileUseCase(profile: .stub(linked: [.kakao]))
         let coord = ProfileCoordinator(deps: deps)
         coord.handle(ProfileMainNav.pushAccountInfo(ProfileAccount(linkedProviders: [.kakao])))
         coord.handle(ProfileAccountInfoNav.withdraw)
@@ -136,7 +136,7 @@ struct ProfileMainWithdrawnReducerTests {
                 fetchProfile: StubFetchProfileUseCase(),
                 notification: StubNotificationSettingUseCase(),
                 location: StubLocationSettingUseCase(),
-                accountSession: StubAccountSession()
+                signIn: StubSocialSignIn()
             )
         )
 
