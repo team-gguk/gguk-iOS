@@ -89,11 +89,11 @@ struct AppDependencies: MemberDeps, HomeDeps, ArchiveDeps, NotificationDeps, Lau
         let tokenStore = KeychainAuthTokenStore(accessGroup: SharedKeychain.accessGroup)
         let authClient = URLSessionHTTPClient(baseURL: APIEnvironment.baseURL)
         let tokenRefresher = AuthTokenRefresher(store: tokenStore, refreshClient: authClient)
+        let legacyTokens = FirebaseLegacyTokenReader()
         self.httpClient = URLSessionHTTPClient(
             baseURL: APIEnvironment.baseURL,
-            tokenProvider: tokenRefresher
+            tokenProvider: LegacyFallbackAuthTokenProvider(primary: tokenRefresher, legacy: legacyTokens)
         )
-        let legacyTokens = FirebaseLegacyTokenReader()
         let authSessionRepository = LegacyMigratingAuthSessionRepository(
             base: AuthSessionRepositoryImpl(
                 client: authClient,

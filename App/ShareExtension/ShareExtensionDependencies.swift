@@ -20,7 +20,7 @@ struct ShareExtensionDependencies {
         let tokenRefresher = AuthTokenRefresher(store: tokenStore, refreshClient: authClient)
         let client = URLSessionHTTPClient(
             baseURL: APIEnvironment.baseURL,
-            tokenProvider: tokenRefresher
+            tokenProvider: LegacyFallbackAuthTokenProvider(primary: tokenRefresher, legacy: FirebaseLegacyTokenReader())
         )
         let profiles = ProfileRepositoryImpl(client: client)
         let profileCache = InMemoryLastKnownProfileRepository()

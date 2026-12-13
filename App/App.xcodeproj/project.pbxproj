@@ -46,6 +46,7 @@
 		LA10000000000000000000B1 /* LaunchSplashView.swift in Sources */ = {isa = PBXBuildFile; fileRef = LA10000000000000000000F1 /* LaunchSplashView.swift */; };
 		F12A80D53AF08C9E442B7395 /* AppDependencies.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6E10081ACCCE1687F63903A /* AppDependencies.swift */; };
 		AU10000000000000000000B3 /* FirebaseSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = AU10000000000000000000F3 /* FirebaseSession.swift */; };
+		5E1000000000000000000FA1 /* FirebaseLegacyTokenReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = AU100000000000000000C6F1 /* FirebaseLegacyTokenReader.swift */; };
 		5E100000000000000000001A /* FirebaseSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = AU10000000000000000000F3 /* FirebaseSession.swift */; };
 		5E100000000000000000001C /* GoogleService-Info.plist in Resources */ = {isa = PBXBuildFile; fileRef = FB000000000000000000002A /* GoogleService-Info.plist */; };
 		5E1000000000000000000021 /* Domain in Frameworks */ = {isa = PBXBuildFile; productRef = 5E1000000000000000000020 /* Domain */; };
@@ -570,6 +571,7 @@
 			files = (
 				5E100000000000000000000A /* ShareViewController.swift in Sources */,
 				5E100000000000000000001A /* FirebaseSession.swift in Sources */,
+				5E1000000000000000000FA1 /* FirebaseLegacyTokenReader.swift in Sources */,
 				5E100000000000000000001E /* SavePostRoomMapping.swift in Sources */,
 				5E1000000000000000000030 /* ShareExtensionDependencies.swift in Sources */,
 			);

@@ -1,16 +1,45 @@
 import Domain
 import FirebaseAuth
+import Networking
 
 struct FirebaseLegacyTokenReader: Sendable {
     init() {}
 
-    func currentIDToken() async -> String? {
+    var hasUser: Bool {
+        Auth.auth().currentUser != nil
+    }
+
+    func currentIDToken(forcingRefresh: Bool = false) async -> String? {
         guard let user = Auth.auth().currentUser else { return nil }
-        return try? await user.getIDToken()
+        return try? await user.getIDTokenResult(forcingRefresh: forcingRefresh).token
+    }
+
+    func signInAnonymously() async throws {
+        do {
+            _ = try await Auth.auth().signInAnonymously()
+        } catch {
+            let isNetwork = (error as NSError).code == AuthErrorCode.networkError.rawValue
+            throw isNetwork ? DomainError.networkUnavailable : DomainError.sessionUnavailable
+        }
     }
 
     func signOut() throws {
         try Auth.auth().signOut()
+    }
+}
+
+struct LegacyFallbackAuthTokenProvider: AuthTokenProvider {
+    let primary: AuthTokenProvider
+    let legacy: FirebaseLegacyTokenReader
+
+    func token() async -> String? {
+        if let token = await primary.token() { return token }
+        return await legacy.currentIDToken()
+    }
+
+    func refreshedToken() async -> String? {
+        if let token = await primary.refreshedToken() { return token }
+        return await legacy.currentIDToken(forcingRefresh: true)
     }
 }
 
@@ -19,25 +48,40 @@ struct LegacyMigratingAuthSessionRepository: AuthSessionRepository {
     let legacy: FirebaseLegacyTokenReader
 
     func hasSession() async -> Bool {
-        await base.hasSession()
+        if await base.hasSession() { return true }
+        return legacy.hasUser
     }
 
     func restoreSession() async throws -> Bool {
-        let restored = try await base.restoreSession()
-        if restored { try? legacy.signOut() }
-        return restored
+        if try await base.restoreSession() {
+            try? legacy.signOut()
+            return true
+        }
+        return legacy.hasUser
     }
 
     func startGuest() async throws {
-        try await base.startGuest()
-        try? legacy.signOut()
+        do {
+            try await base.startGuest()
+            try? legacy.signOut()
+        } catch DomainError.networkUnavailable {
+            throw DomainError.networkUnavailable
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            if !legacy.hasUser {
+                try await legacy.signInAnonymously()
+            }
+        }
     }
 
     func signIn(with credential: SocialCredential) async throws {
         try await base.signIn(with: credential)
+        try? legacy.signOut()
     }
 
     func signOut() async throws {
+        defer { try? legacy.signOut() }
         try await base.signOut()
     }
 }
