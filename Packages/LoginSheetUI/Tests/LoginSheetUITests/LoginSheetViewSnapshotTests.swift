@@ -34,6 +34,9 @@ final class LoginSheetViewSnapshotTests: XCTestCase {
         XCTAssertEqual(LoginSheetCopy.sharedRoomGate.dismissTitle, "나중에 할게요")
         XCTAssertEqual(LoginSheetCopy.signInOrSignUp.title, "로그인 또는 회원가입")
         XCTAssertEqual(LoginSheetCopy.addLoginMethod.dismissTitle, "취소")
+        XCTAssertEqual(LoginSheetCopy.sharedRoomGate.messageTypography, .body1NormalMedium)
+        XCTAssertEqual(LoginSheetCopy.signInOrSignUp.messageTypography, .body2NormalMedium)
+        XCTAssertEqual(LoginSheetCopy.addLoginMethod.messageTypography, .body1NormalMedium)
     }
 
     @MainActor
