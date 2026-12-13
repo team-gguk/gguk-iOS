@@ -42,7 +42,7 @@ struct AppDependencies: MemberDeps, HomeDeps, ArchiveDeps, NotificationDeps, Lau
     let leaveRoom: LeaveRoomUseCase
     let transferRoomOwner: TransferRoomOwnerUseCase
     let roomCreationPromptSnooze: SnoozeSwitch
-    let roomCreationSignInGate: any RoomFormSignInGate = MockRoomFormSignInGate()
+    let roomCreationSignInGate: any RoomFormSignInGate
     let ensureSession: EnsureSessionUseCase
     let signIn: SignInUseCase
     let registerProfile: RegisterProfileUseCase
@@ -171,10 +171,12 @@ struct AppDependencies: MemberDeps, HomeDeps, ArchiveDeps, NotificationDeps, Lau
         // 세 프로필 유스케이스가 **같은 캐시**를 지난다 — 어느 경로로 프로필을 얻었든(앱 시작의
         // 등록 여부 판단 포함) 다음 마이페이지 진입의 첫 프레임이 채워진다.
         let profileCache = InMemoryLastKnownProfileRepository()
-        self.accountSession = StubProfileAccountSession()
+        let authSession = MockAuthSession()
+        self.accountSession = authSession
+        self.roomCreationSignInGate = authSession
         self.lastKnownProfile = DefaultLastKnownProfileUseCase(cache: profileCache)
 
-        self.signIn = MockSignInUseCase()
+        self.signIn = authSession
 
         // 프로필 등록: 실 API(POST /api/v1/users). 등록은 인증 미들웨어를 부분만 타므로
         // (UserAPI.register 의 .unregisteredUser) 세션만 있으면 최초 진입에서도 통과한다.
@@ -259,52 +261,68 @@ struct StubFetchMemberUseCase: FetchMemberUseCase {
     }
 }
 
-private struct MockSignInUseCase: SignInUseCase {
-    func execute(provider: SignInProvider) async throws -> SignInOutcome {
-        .newMember
+final class MockAuthSession: @unchecked Sendable {
+    private let lock = NSLock()
+    private var linkedProviders: [MHSocialLoginProvider] = []
+
+    private var hasAccount: Bool {
+        lock.withLock { !linkedProviders.isEmpty }
+    }
+
+    private func markSignedIn(with provider: MHSocialLoginProvider) -> ProfileAccount {
+        lock.withLock {
+            if !linkedProviders.contains(provider) {
+                linkedProviders.append(provider)
+            }
+            return ProfileAccount(linkedProviders: linkedProviders)
+        }
+    }
+
+    private func clear() {
+        lock.withLock { linkedProviders = [] }
     }
 }
 
-final class StubProfileAccountSession: ProfileAccountSession, @unchecked Sendable {
-    private let lock = NSLock()
-    private var account: ProfileAccount?
+extension MockAuthSession: SignInUseCase {
+    func execute(provider: SignInProvider) async throws -> SignInOutcome {
+        _ = markSignedIn(with: MHSocialLoginProvider(provider))
+        return .newMember
+    }
+}
 
+extension MockAuthSession: ProfileAccountSession {
     func currentAccount() -> ProfileAccount? {
-        lock.withLock { account }
+        lock.withLock { linkedProviders.isEmpty ? nil : ProfileAccount(linkedProviders: linkedProviders) }
     }
 
     func signIn(with provider: MHSocialLoginProvider) async throws -> ProfileAccount {
-        let signedIn = ProfileAccount(linkedProviders: [provider])
-        lock.withLock { account = signedIn }
-        return signedIn
+        markSignedIn(with: provider)
     }
 
     func signOut() async throws {
-        lock.withLock { account = nil }
+        clear()
     }
 
     func withdraw() async throws {
-        lock.withLock { account = nil }
+        clear()
     }
 
     func link(_ provider: MHSocialLoginProvider) async throws -> ProfileAccount {
         try lock.withLock {
-            guard let current = account else { throw StubProfileAccountError.signedOut }
-            let linked = ProfileAccount(linkedProviders: current.linkedProviders.contains(provider)
-                ? current.linkedProviders
-                : current.linkedProviders + [provider])
-            account = linked
-            return linked
+            guard !linkedProviders.isEmpty else { throw StubProfileAccountError.signedOut }
+            if !linkedProviders.contains(provider) {
+                linkedProviders.append(provider)
+            }
+            return ProfileAccount(linkedProviders: linkedProviders)
         }
     }
 
     func unlink(_ provider: MHSocialLoginProvider) async throws -> ProfileAccount {
         try lock.withLock {
-            guard let current = account else { throw StubProfileAccountError.signedOut }
-            guard current.linkedProviders.count > 1 else { throw StubProfileAccountError.lastLoginMethod }
-            let remaining = ProfileAccount(linkedProviders: current.linkedProviders.filter { $0 != provider })
-            account = remaining
-            return remaining
+            guard !linkedProviders.isEmpty else { throw StubProfileAccountError.signedOut }
+            guard linkedProviders.count > 1 else { throw StubProfileAccountError.lastLoginMethod }
+            linkedProviders.removeAll { $0 == provider }
+            return ProfileAccount(linkedProviders: linkedProviders)
         }
     }
 }
@@ -314,18 +332,25 @@ enum StubProfileAccountError: Error {
     case lastLoginMethod
 }
 
-final class MockRoomFormSignInGate: RoomFormSignInGate, @unchecked Sendable {
-    private let lock = NSLock()
-    private var signedIn = false
-
+extension MockAuthSession: RoomFormSignInGate {
     func isSignedIn() async -> Bool {
-        lock.withLock { signedIn }
+        hasAccount
     }
 
     func signIn(with provider: MHSocialLoginProvider) async -> RoomFormSignInResult {
         try? await Task.sleep(for: .milliseconds(300))
         guard provider == .kakao else { return .failed }
-        lock.withLock { signedIn = true }
+        _ = markSignedIn(with: provider)
         return .signedIn
+    }
+}
+
+private extension MHSocialLoginProvider {
+    init(_ provider: SignInProvider) {
+        switch provider {
+        case .kakao: self = .kakao
+        case .apple: self = .apple
+        case .google: self = .google
+        }
     }
 }
