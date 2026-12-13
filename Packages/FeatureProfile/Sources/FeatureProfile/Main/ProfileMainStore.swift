@@ -21,6 +21,7 @@ public enum ProfileMainDialog: Equatable, Identifiable, Sendable {
 public enum ProfileMainToast: Equatable, Sendable {
     case signedIn
     case signedOut
+    case withdrawn
 }
 
 public struct ProfileMainState: Equatable {
@@ -102,12 +103,14 @@ public enum ProfileMainAction: Equatable {
     case tapTerms
     case tapAppReview
 
+    case accountChanged(ProfileAccount)
     case tapLoginBanner
     case dismissLoginSheet
     case selectLoginProvider(MHSocialLoginProvider)
     case signedIn(ProfileAccount)
     case signInFailed
     case signedOut
+    case withdrawn
     case dismissToast(Int)
 
     case tapAccountInfo
@@ -262,6 +265,10 @@ public func profileMainReducer(
                 }
             }
 
+        case .accountChanged(let account):
+            state.account = account
+            return .none
+
         case .signedIn(let account):
             state.isSigningIn = false
             state.isLoginSheetPresented = false
@@ -278,6 +285,12 @@ public func profileMainReducer(
             state.account = nil
             state.toastID += 1
             state.toast = .signedOut
+            return .none
+
+        case .withdrawn:
+            state.account = nil
+            state.toastID += 1
+            state.toast = .withdrawn
             return .none
 
         case .dismissToast(let id):
