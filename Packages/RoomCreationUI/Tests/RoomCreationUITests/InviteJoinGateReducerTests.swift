@@ -7,7 +7,7 @@ struct InviteJoinGateReducerTests {
     private func makeStore(
         gate: StubRoomFormSignInGate
     ) -> TestStore<InviteJoinGateState, InviteJoinGateAction, InviteJoinGateNav> {
-        TestStore(InviteJoinGateState(), reduce: inviteJoinGateReducer(gate: gate))
+        TestStore(InviteJoinGateState(), reduce: inviteJoinGateReducer(gate: gate.gate))
     }
 
     @Test("L1 — 로그인 상태면 시트 없이 합류로 진행한다")

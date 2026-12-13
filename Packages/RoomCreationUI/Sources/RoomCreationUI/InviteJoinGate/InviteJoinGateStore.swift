@@ -1,4 +1,4 @@
-import DesignSystem
+import Domain
 import MVI
 
 public struct InviteJoinGateState: Equatable, Sendable {
@@ -14,7 +14,7 @@ public struct InviteJoinGateState: Equatable, Sendable {
 public enum InviteJoinGateAction: Equatable, Sendable {
     case start
     case signInChecked(isSignedIn: Bool)
-    case selectLoginProvider(MHSocialLoginProvider)
+    case selectLoginProvider(SocialProvider)
     case dismissLoginSheet
     case signInFinished(RoomFormSignInResult)
 }
@@ -28,7 +28,7 @@ public enum InviteJoinGateNav: Equatable, Sendable {
 public typealias InviteJoinGateStore = Store<InviteJoinGateState, InviteJoinGateAction, InviteJoinGateNav>
 
 public func inviteJoinGateReducer(
-    gate: any RoomFormSignInGate
+    gate: RoomFormSignInGate
 ) -> (inout InviteJoinGateState, InviteJoinGateAction) -> Effect<InviteJoinGateAction, InviteJoinGateNav> {
     { state, action in
         switch action {

@@ -1,24 +1,36 @@
-import DesignSystem
 import Domain
+import Foundation
 import MVITestSupport
 import Testing
 @testable import RoomCreationUI
 
-final class StubRoomFormSignInGate: RoomFormSignInGate, @unchecked Sendable {
+final class StubRoomFormSignInGate: FetchProfileUseCase, SocialSignInUseCase, @unchecked Sendable {
     var signedIn: Bool
     var result: RoomFormSignInResult
-    private(set) var receivedProvider: MHSocialLoginProvider?
+    var error: DomainError?
+    private(set) var receivedProvider: SocialProvider?
 
-    init(signedIn: Bool = false, result: RoomFormSignInResult = .signedIn) {
+    init(signedIn: Bool = false, result: RoomFormSignInResult = .signedIn, error: DomainError? = nil) {
         self.signedIn = signedIn
         self.result = result
+        self.error = error
     }
 
-    func isSignedIn() async -> Bool { signedIn }
+    var gate: RoomFormSignInGate { RoomFormSignInGate(fetchProfile: self, signIn: self) }
 
-    func signIn(with provider: MHSocialLoginProvider) async -> RoomFormSignInResult {
+    func execute() async throws -> Profile {
+        let identities = signedIn ? [LinkedIdentity(provider: .kakao, linkedAt: Date(timeIntervalSince1970: 0))] : []
+        return Profile(id: "user-1", nickname: "민호", avatarColor: nil, createdAt: nil, identities: identities)
+    }
+
+    func execute(provider: SocialProvider) async throws -> SocialSignInOutcome {
         receivedProvider = provider
-        return result
+        if let error { throw error }
+        switch result {
+        case .signedIn: return .newMember
+        case .cancelled: throw DomainError.signInCancelled
+        case .failed: throw DomainError.providerUnavailable
+        }
     }
 }
 
@@ -28,7 +40,7 @@ struct RoomFormSignInGateReducerTests {
         gate: StubRoomFormSignInGate,
         create: StubCreateRoomUseCase = StubCreateRoomUseCase()
     ) async -> TestStore<RoomFormState, RoomFormAction, RoomFormNav> {
-        let store = TestStore(RoomFormState(), reduce: roomFormReducer(.create(create: create, signInGate: gate)))
+        let store = TestStore(RoomFormState(), reduce: roomFormReducer(.create(create: create, signInGate: gate.gate)))
         await store.send(.roomNameChanged("민호야 잘하자")) { $0.roomName = "민호야 잘하자" }
         return store
     }
@@ -105,5 +117,28 @@ struct RoomFormSignInGateReducerTests {
         await store.send(.roomNameChanged("방")) { $0.roomName = "방" }
         await store.send(.tapSubmit) { $0.dialog = .saveConfirm }
         store.finish()
+    }
+
+    @Test("L3 — 도메인 오류는 사용자 취소만 취소로, 나머지는 실패로 옮긴다")
+    func domainErrors_mapToResult() async {
+        let cases: [(DomainError, RoomFormSignInResult)] = [
+            (.signInCancelled, .cancelled),
+            (.providerUnavailable, .failed),
+            (.invalidSocialToken, .failed),
+            (.sessionExpired, .failed),
+        ]
+        for (error, expected) in cases {
+            let gate = StubRoomFormSignInGate(error: error)
+            #expect(await gate.gate.signIn(with: .kakao) == expected)
+        }
+    }
+
+    @Test("L1 — 프로필을 읽지 못하면 비로그인으로 본다")
+    func fetchFailure_isNotSignedIn() async {
+        struct Failing: FetchProfileUseCase {
+            func execute() async throws -> Profile { throw DomainError.profileFetchFailed }
+        }
+        let gate = RoomFormSignInGate(fetchProfile: Failing(), signIn: StubRoomFormSignInGate())
+        #expect(await gate.isSignedIn() == false)
     }
 }
