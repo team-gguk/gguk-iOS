@@ -132,7 +132,9 @@ public final class ProfileCoordinator: Coordinator {
         case .didSignOut:
             popToRoot()
             profileMainStore().send(.signedOut)
-        case .addLoginMethod, .withdraw:
+        case .accountChanged(let account):
+            profileMainStore().send(.accountChanged(account))
+        case .withdraw:
             break
         }
     }
