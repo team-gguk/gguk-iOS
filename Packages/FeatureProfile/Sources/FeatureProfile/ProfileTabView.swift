@@ -33,6 +33,9 @@ public struct ProfileTabView: View {
                     case .accountInfo(let account):
                         ProfileAccountInfoScreen(makeStore: { coordinator.makeAccountInfoStore(account: account) })
                             .enablesBackSwipe()
+                    case .withdraw:
+                        ProfileWithdrawScreen(makeStore: { coordinator.makeWithdrawStore() })
+                            .enablesBackSwipe()
                     }
                 }
         }
@@ -128,6 +131,7 @@ private extension ProfileMainToast {
         switch self {
         case .signedIn: "로그인이 완료됐어요."
         case .signedOut: "로그아웃됐어요."
+        case .withdrawn: "탈퇴가 완료됐어요."
         }
     }
 }

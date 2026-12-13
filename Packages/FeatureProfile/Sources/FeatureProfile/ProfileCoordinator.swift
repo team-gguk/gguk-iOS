@@ -10,6 +10,7 @@ import SwiftUI
 public enum ProfileRoute: Hashable {
     case profileSetup
     case accountInfo(ProfileAccount)
+    case withdraw
 }
 
 /// 탭 flow 는 앱 생존 내내 유지되므로 종료가 없다 — Output = Never.
@@ -109,6 +110,14 @@ public final class ProfileCoordinator: Coordinator {
         )
     }
 
+    func makeWithdrawStore() -> ProfileWithdrawStore {
+        ProfileWithdrawStore(
+            ProfileWithdrawState(),
+            reduce: profileWithdrawReducer(accountSession: deps.accountSession),
+            handle: { [weak self] in self?.handle($0) }
+        )
+    }
+
     // MARK: - Navigation Routing
 
     func handle(_ nav: ProfileMainNav) {
@@ -132,8 +141,20 @@ public final class ProfileCoordinator: Coordinator {
         case .didSignOut:
             popToRoot()
             profileMainStore().send(.signedOut)
-        case .addLoginMethod, .withdraw:
+        case .withdraw:
+            push(.withdraw)
+        case .addLoginMethod:
             break
+        }
+    }
+
+    func handle(_ nav: ProfileWithdrawNav) {
+        switch nav {
+        case .back:
+            pop()
+        case .didWithdraw:
+            popToRoot()
+            profileMainStore().send(.withdrawn)
         }
     }
 

@@ -282,6 +282,10 @@ final class StubProfileAccountSession: ProfileAccountSession, @unchecked Sendabl
     func signOut() async throws {
         lock.withLock { account = nil }
     }
+
+    func withdraw() async throws {
+        lock.withLock { account = nil }
+    }
 }
 
 final class MockRoomFormSignInGate: RoomFormSignInGate, @unchecked Sendable {

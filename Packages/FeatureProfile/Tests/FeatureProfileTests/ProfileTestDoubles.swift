@@ -78,6 +78,7 @@ struct StubAccountSession: ProfileAccountSession {
     var account: ProfileAccount?
     var signInFails = false
     var signOutFails = false
+    var withdrawFails = false
 
     func currentAccount() -> ProfileAccount? { account }
 
@@ -88,5 +89,9 @@ struct StubAccountSession: ProfileAccountSession {
 
     func signOut() async throws {
         if signOutFails { throw StubAccountError() }
+    }
+
+    func withdraw() async throws {
+        if withdrawFails { throw StubAccountError() }
     }
 }
