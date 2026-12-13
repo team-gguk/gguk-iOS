@@ -1,5 +1,6 @@
 import Core
 import Data
+import DesignSystem
 import Domain
 import Foundation
 import Networking
@@ -11,6 +12,7 @@ import ShareExtensionUI
 struct ShareExtensionDependencies {
     private let fetchRooms: FetchRoomsUseCase
     private let saveLink: SaveLinkToRoomsUseCase
+    private let authSession = ShareExtensionMockAuthSession()
 
     init() {
         // 인증 토큰은 클라이언트가 요청마다 붙인다. 익스텐션의 세션은 Keychain 공유로 본앱과
@@ -30,7 +32,25 @@ struct ShareExtensionDependencies {
             loadRooms: { try await fetchRooms.execute().map(SavePostRoom.init(_:)) },
             save: { url, roomIDs in try await saveLink.execute(url: url, roomIDs: roomIDs) },
             // 완료 스낵바를 읽을 시간. 이만큼 지나면 익스텐션이 스스로 닫힌다.
-            holdCompletion: { try? await Task.sleep(for: .seconds(1.2)) }
+            holdCompletion: { try? await Task.sleep(for: .seconds(1.2)) },
+            isSignedIn: { [authSession] in authSession.isSignedIn() },
+            signIn: { [authSession] provider in await authSession.signIn(with: provider) }
         )
+    }
+}
+
+final class ShareExtensionMockAuthSession: @unchecked Sendable {
+    private let lock = NSLock()
+    private var signedIn = false
+
+    func isSignedIn() -> Bool {
+        lock.withLock { signedIn }
+    }
+
+    func signIn(with provider: MHSocialLoginProvider) async -> SaveLinkSignInResult {
+        try? await Task.sleep(for: .milliseconds(300))
+        guard provider == .kakao else { return .failed }
+        lock.withLock { signedIn = true }
+        return .signedIn
     }
 }
