@@ -6,6 +6,7 @@ import Domain
 ///
 /// 온보딩은 프로필을 **만들기만** 한다 — 조회·수정은 마이페이지 몫이라 여기 없다.
 public protocol OnboardingDeps: Sendable {
+    var signIn: SignInUseCase { get }
     var registerProfile: RegisterProfileUseCase { get }
     var createRoom: CreateRoomUseCase { get }
     var fetchInviteCode: FetchInviteCodeUseCase { get }
