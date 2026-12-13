@@ -286,6 +286,32 @@ final class StubProfileAccountSession: ProfileAccountSession, @unchecked Sendabl
     func withdraw() async throws {
         lock.withLock { account = nil }
     }
+
+    func link(_ provider: MHSocialLoginProvider) async throws -> ProfileAccount {
+        try lock.withLock {
+            guard let current = account else { throw StubProfileAccountError.signedOut }
+            let linked = ProfileAccount(linkedProviders: current.linkedProviders.contains(provider)
+                ? current.linkedProviders
+                : current.linkedProviders + [provider])
+            account = linked
+            return linked
+        }
+    }
+
+    func unlink(_ provider: MHSocialLoginProvider) async throws -> ProfileAccount {
+        try lock.withLock {
+            guard let current = account else { throw StubProfileAccountError.signedOut }
+            guard current.linkedProviders.count > 1 else { throw StubProfileAccountError.lastLoginMethod }
+            let remaining = ProfileAccount(linkedProviders: current.linkedProviders.filter { $0 != provider })
+            account = remaining
+            return remaining
+        }
+    }
+}
+
+enum StubProfileAccountError: Error {
+    case signedOut
+    case lastLoginMethod
 }
 
 final class MockRoomFormSignInGate: RoomFormSignInGate, @unchecked Sendable {

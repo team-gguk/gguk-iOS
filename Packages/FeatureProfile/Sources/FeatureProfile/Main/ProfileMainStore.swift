@@ -103,6 +103,7 @@ public enum ProfileMainAction: Equatable {
     case tapTerms
     case tapAppReview
 
+    case accountChanged(ProfileAccount)
     case tapLoginBanner
     case dismissLoginSheet
     case selectLoginProvider(MHSocialLoginProvider)
@@ -263,6 +264,10 @@ public func profileMainReducer(
                     send(.signInFailed)
                 }
             }
+
+        case .accountChanged(let account):
+            state.account = account
+            return .none
 
         case .signedIn(let account):
             state.isSigningIn = false
