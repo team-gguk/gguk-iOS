@@ -33,24 +33,57 @@ struct ShareExtensionDependencies {
             save: { url, roomIDs in try await saveLink.execute(url: url, roomIDs: roomIDs) },
             // 완료 스낵바를 읽을 시간. 이만큼 지나면 익스텐션이 스스로 닫힌다.
             holdCompletion: { try? await Task.sleep(for: .seconds(1.2)) },
-            isSignedIn: { [authSession] in authSession.isSignedIn() },
-            signIn: { [authSession] provider in await authSession.signIn(with: provider) }
+            isSignedIn: { [authSession] in await Self.isSignedIn(fetchProfile: authSession) },
+            signIn: { [authSession] provider in await Self.signIn(SocialProvider(provider), with: authSession) }
         )
+    }
+
+    private static func isSignedIn(fetchProfile: FetchProfileUseCase) async -> Bool {
+        guard let profile = try? await fetchProfile.execute() else { return false }
+        return !profile.isGuest
+    }
+
+    private static func signIn(_ provider: SocialProvider, with signIn: SocialSignInUseCase) async -> SaveLinkSignInResult {
+        do {
+            _ = try await signIn.execute(provider: provider)
+            return .signedIn
+        } catch is CancellationError {
+            return .cancelled
+        } catch DomainError.signInCancelled {
+            return .cancelled
+        } catch {
+            return .failed
+        }
     }
 }
 
 final class ShareExtensionMockAuthSession: @unchecked Sendable {
     private let lock = NSLock()
-    private var signedIn = false
+    private var provider: SocialProvider?
+}
 
-    func isSignedIn() -> Bool {
-        lock.withLock { signedIn }
+extension ShareExtensionMockAuthSession: FetchProfileUseCase {
+    func execute() async throws -> Profile {
+        let identities = lock.withLock { provider.map { [LinkedIdentity(provider: $0, linkedAt: Date())] } ?? [] }
+        return Profile(id: "", nickname: "", avatarColor: nil, createdAt: nil, identities: identities)
     }
+}
 
-    func signIn(with provider: MHSocialLoginProvider) async -> SaveLinkSignInResult {
+extension ShareExtensionMockAuthSession: SocialSignInUseCase {
+    func execute(provider: SocialProvider) async throws -> SocialSignInOutcome {
         try? await Task.sleep(for: .milliseconds(300))
-        guard provider == .kakao else { return .failed }
-        lock.withLock { signedIn = true }
-        return .signedIn
+        guard provider == .kakao else { throw DomainError.providerUnavailable }
+        lock.withLock { self.provider = provider }
+        return .newMember
+    }
+}
+
+private extension SocialProvider {
+    init(_ provider: MHSocialLoginProvider) {
+        switch provider {
+        case .kakao: self = .kakao
+        case .apple: self = .apple
+        case .google: self = .google
+        }
     }
 }
