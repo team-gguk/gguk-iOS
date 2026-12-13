@@ -194,7 +194,7 @@ public final class ArchiveCoordinator: Coordinator {
     /// 공동방 만들기 Store 팩토리.
     func makeRoomFormStore() -> RoomFormStore {
         RoomCreationUI.makeRoomFormStore(
-            .create(create: deps.createRoom, signInGate: deps.roomCreationSignInGate),
+            .create(create: deps.createRoom, signInGate: RoomFormSignInGate(fetchProfile: deps.fetchProfile, signIn: deps.signIn)),
             handle: { [weak self] in self?.handle($0) }
         )
     }
