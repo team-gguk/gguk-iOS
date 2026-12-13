@@ -16,12 +16,6 @@ struct AuthTokenPairDTO: Decodable, Sendable, Equatable {
     }
 }
 
-struct LoginRequestDTO: Encodable, Sendable, Equatable {
-    let provider: String
-    let idToken: String
-    let authorizationCode: String?
-}
-
 struct RefreshRequestDTO: Encodable, Sendable, Equatable {
     let refreshToken: String
 }

@@ -11,6 +11,28 @@ struct ProfileDTO: Decodable {
     /// 계정에 아바타가 아직 없을 수 있어 옵셔널(스펙상 nullable).
     let avatar: AvatarDTO?
     let createdAt: Date
+    let identities: [LinkedIdentityDTO]
+
+    init(id: String, nickname: String, avatar: AvatarDTO?, createdAt: Date, identities: [LinkedIdentityDTO] = []) {
+        self.id = id
+        self.nickname = nickname
+        self.avatar = avatar
+        self.createdAt = createdAt
+        self.identities = identities
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, nickname, avatar, createdAt, identities
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        nickname = try container.decode(String.self, forKey: .nickname)
+        avatar = try container.decodeIfPresent(AvatarDTO.self, forKey: .avatar)
+        createdAt = try container.decode(Date.self, forKey: .createdAt)
+        identities = try container.decodeIfPresent([LinkedIdentityDTO].self, forKey: .identities) ?? []
+    }
 
     func toDomain() -> Profile {
         // 서버가 우리가 모르는 색을 주면 "아바타 없음" 으로 떨어뜨린다 — 화면이 첫 캐릭터로
@@ -19,7 +41,8 @@ struct ProfileDTO: Decodable {
             id: id,
             nickname: nickname,
             avatarColor: avatar?.color.flatMap(AvatarColor.init(rawValue:)),
-            createdAt: createdAt
+            createdAt: createdAt,
+            identities: identities.compactMap { $0.toDomain() }
         )
     }
 }
