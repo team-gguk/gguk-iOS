@@ -1,4 +1,5 @@
 import DesignSystem
+import Domain
 import LoginSheetUI
 import SavePostUI
 import SwiftUI
@@ -91,7 +92,7 @@ public struct SaveLinkView: View {
                 LoginSheetView(
                     copy: .sharedRoomGate,
                     providers: [.kakao, .apple],
-                    onSelect: { store.send(.selectLoginProvider($0)) },
+                    onSelect: { store.send(.selectLoginProvider(SocialProvider($0))) },
                     onDismiss: { store.send(.dismissLoginSheet) }
                 )
                 .presentationDetents([.height(342)])

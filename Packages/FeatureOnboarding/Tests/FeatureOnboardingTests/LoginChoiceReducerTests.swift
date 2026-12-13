@@ -1,3 +1,4 @@
+import Domain
 import MVITestSupport
 import Testing
 @testable import FeatureOnboarding
@@ -25,12 +26,13 @@ struct LoginChoiceReducerTests {
 
     @Test("L3 — 기존 회원으로 로그인하면 기존 계정으로 진입한다")
     func signIn_existingMember_navigatesToExistingAccount() async {
-        let store = TestStore(LoginChoiceState(), reduce: loginChoiceReducer(signIn: StubSignIn(outcome: .existingMember)))
+        let member = Profile(id: "user-1", nickname: "민호", avatarColor: nil, createdAt: nil)
+        let store = TestStore(LoginChoiceState(), reduce: loginChoiceReducer(signIn: StubSignIn(outcome: .existingMember(member))))
 
         await store.send(.tapSignIn(.apple)) {
             $0.signingIn = .apple
         }
-        await store.receive(.signedIn(.existingMember)) {
+        await store.receive(.signedIn(.existingMember(member))) {
             $0.signingIn = nil
         }
         store.receiveNavigation(.didSignInAsExistingMember)
@@ -86,6 +88,34 @@ struct LoginChoiceReducerTests {
             $0.hasFailed = false
         }
         store.receiveNavigation(.didChooseBrowse)
+        store.finish()
+    }
+
+    @Test("L3 — 사용자가 소셜 로그인을 취소하면 오류 없이 다시 고를 수 있다")
+    func signIn_domainCancelled_isSilentAndResetsSigningIn() async {
+        let store = TestStore(LoginChoiceState(hasFailed: true), reduce: loginChoiceReducer(signIn: DomainCancelledSignIn()))
+
+        await store.send(.tapSignIn(.apple)) {
+            $0.signingIn = .apple
+            $0.hasFailed = false
+        }
+        await store.receive(.signInCancelled) {
+            $0.signingIn = nil
+        }
+        store.finish()
+    }
+
+    @Test("L3 — 제공자를 쓸 수 없으면 실패를 알린다", arguments: [DomainError.providerUnavailable, .invalidSocialToken, .sessionExpired])
+    func signIn_domainFailure_showsError(error: DomainError) async {
+        let store = TestStore(LoginChoiceState(), reduce: loginChoiceReducer(signIn: DomainFailingSignIn(error: error)))
+
+        await store.send(.tapSignIn(.kakao)) {
+            $0.signingIn = .kakao
+        }
+        await store.receive(.signInFailed) {
+            $0.signingIn = nil
+            $0.hasFailed = true
+        }
         store.finish()
     }
 }

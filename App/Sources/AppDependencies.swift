@@ -1,5 +1,4 @@
 import Core
-import DesignSystem
 import Data
 import Domain
 import Feature
@@ -10,7 +9,6 @@ import FeatureOnboarding
 import FeatureProfile
 import Foundation
 import Networking
-import RoomCreationUI
 
 /// 컴포지션 루트(Composition Root).
 /// 앱 타깃만이 구체 타입을 알고, 의존성 그래프를 손으로 조립한다.
@@ -42,9 +40,12 @@ struct AppDependencies: MemberDeps, HomeDeps, ArchiveDeps, NotificationDeps, Lau
     let leaveRoom: LeaveRoomUseCase
     let transferRoomOwner: TransferRoomOwnerUseCase
     let roomCreationPromptSnooze: SnoozeSwitch
-    let roomCreationSignInGate: any RoomFormSignInGate
     let ensureSession: EnsureSessionUseCase
-    let signIn: SignInUseCase
+    let signIn: SocialSignInUseCase
+    let signOut: SignOutUseCase
+    let withdraw: WithdrawUseCase
+    let linkIdentity: LinkIdentityUseCase
+    let unlinkIdentity: UnlinkIdentityUseCase
     let registerProfile: RegisterProfileUseCase
     /// 앱 진입 분기(`LaunchDeps`)가 등록 여부를 묻는 데 쓴다 — 프로필이 있으면 온보딩을 마친 것이다.
     /// 마이페이지 프로필 설정(`.edit`)도 진입하면서 이걸로 현재 값을 채운다.
@@ -57,7 +58,6 @@ struct AppDependencies: MemberDeps, HomeDeps, ArchiveDeps, NotificationDeps, Lau
     let notificationSetting: NotificationSettingUseCase
     let entryPermissions: RequestEntryPermissionsUseCase
     let locationSetting: LocationSettingUseCase
-    let accountSession: ProfileAccountSession
     /// 방 상세 거리순 정렬(004-1 ⑥)의 기준점 — "내 기준 3km" 를 재려면 내 위치가 있어야 한다.
     let currentLocation: CurrentLocationUseCase
     let fetchInviteCode: FetchInviteCodeUseCase
@@ -172,11 +172,16 @@ struct AppDependencies: MemberDeps, HomeDeps, ArchiveDeps, NotificationDeps, Lau
         // 등록 여부 판단 포함) 다음 마이페이지 진입의 첫 프레임이 채워진다.
         let profileCache = InMemoryLastKnownProfileRepository()
         let authSession = MockAuthSession()
-        self.accountSession = authSession
-        self.roomCreationSignInGate = authSession
-        self.lastKnownProfile = DefaultLastKnownProfileUseCase(cache: profileCache)
-
+        let lastKnownProfile = MockIdentityLastKnownProfileUseCase(
+            base: DefaultLastKnownProfileUseCase(cache: profileCache),
+            session: authSession
+        )
+        self.lastKnownProfile = lastKnownProfile
         self.signIn = authSession
+        self.signOut = MockSignOutUseCase(session: authSession)
+        self.withdraw = MockWithdrawUseCase(session: authSession)
+        self.linkIdentity = MockLinkIdentityUseCase(session: authSession, lastKnownProfile: lastKnownProfile)
+        self.unlinkIdentity = MockUnlinkIdentityUseCase(session: authSession, lastKnownProfile: lastKnownProfile)
 
         // 프로필 등록: 실 API(POST /api/v1/users). 등록은 인증 미들웨어를 부분만 타므로
         // (UserAPI.register 의 .unregisteredUser) 세션만 있으면 최초 진입에서도 통과한다.
@@ -187,9 +192,12 @@ struct AppDependencies: MemberDeps, HomeDeps, ArchiveDeps, NotificationDeps, Lau
 
         // 온보딩 여부 판단: 실 API(GET /api/v1/users/me). 로컬 플래그를 쓰지 않는 이유는
         // AppLaunchStore.establishSession 주석 참조.
-        self.fetchProfile = DefaultFetchProfileUseCase(
-            repository: ProfileRepositoryImpl(client: httpClient),
-            cache: profileCache
+        self.fetchProfile = MockIdentityFetchProfileUseCase(
+            base: DefaultFetchProfileUseCase(
+                repository: ProfileRepositoryImpl(client: httpClient),
+                cache: profileCache
+            ),
+            session: authSession
         )
 
         // 프로필 수정: 실 API(PATCH /api/v1/users/me). 마이페이지 프로필 설정의 저장이다.
@@ -263,94 +271,114 @@ struct StubFetchMemberUseCase: FetchMemberUseCase {
 
 final class MockAuthSession: @unchecked Sendable {
     private let lock = NSLock()
-    private var linkedProviders: [MHSocialLoginProvider] = []
+    private var linkedProviders: [SocialProvider] = []
 
-    private var hasAccount: Bool {
-        lock.withLock { !linkedProviders.isEmpty }
+    var providers: [SocialProvider] {
+        lock.withLock { linkedProviders }
     }
 
-    private func markSignedIn(with provider: MHSocialLoginProvider) -> ProfileAccount {
+    func applyIdentities(to profile: Profile) -> Profile {
+        let linkedAt = profile.createdAt ?? Date(timeIntervalSince1970: 0)
+        return Profile(
+            id: profile.id,
+            nickname: profile.nickname,
+            avatarColor: profile.avatarColor,
+            createdAt: profile.createdAt,
+            identities: providers.map { LinkedIdentity(provider: $0, linkedAt: linkedAt) }
+        )
+    }
+
+    func add(_ provider: SocialProvider) {
         lock.withLock {
             if !linkedProviders.contains(provider) {
                 linkedProviders.append(provider)
             }
-            return ProfileAccount(linkedProviders: linkedProviders)
         }
     }
 
-    private func clear() {
+    func link(_ provider: SocialProvider) throws {
+        try lock.withLock {
+            guard !linkedProviders.isEmpty else { throw DomainError.sessionExpired }
+            guard !linkedProviders.contains(provider) else { throw DomainError.providerAlreadyLinked }
+            linkedProviders.append(provider)
+        }
+    }
+
+    func unlink(_ provider: SocialProvider) throws {
+        try lock.withLock {
+            guard !linkedProviders.isEmpty else { throw DomainError.sessionExpired }
+            guard linkedProviders.count > 1 else { throw DomainError.lastIdentity }
+            linkedProviders.removeAll { $0 == provider }
+        }
+    }
+
+    func clear() {
         lock.withLock { linkedProviders = [] }
     }
 }
 
-extension MockAuthSession: SignInUseCase {
-    func execute(provider: SignInProvider) async throws -> SignInOutcome {
-        _ = markSignedIn(with: MHSocialLoginProvider(provider))
+extension MockAuthSession: SocialSignInUseCase {
+    func execute(provider: SocialProvider) async throws -> SocialSignInOutcome {
+        try? await Task.sleep(for: .milliseconds(300))
+        add(provider)
         return .newMember
     }
 }
 
-extension MockAuthSession: ProfileAccountSession {
-    func currentAccount() -> ProfileAccount? {
-        lock.withLock { linkedProviders.isEmpty ? nil : ProfileAccount(linkedProviders: linkedProviders) }
-    }
+struct MockSignOutUseCase: SignOutUseCase {
+    let session: MockAuthSession
 
-    func signIn(with provider: MHSocialLoginProvider) async throws -> ProfileAccount {
-        markSignedIn(with: provider)
-    }
-
-    func signOut() async throws {
-        clear()
-    }
-
-    func withdraw() async throws {
-        clear()
-    }
-
-    func link(_ provider: MHSocialLoginProvider) async throws -> ProfileAccount {
-        try lock.withLock {
-            guard !linkedProviders.isEmpty else { throw StubProfileAccountError.signedOut }
-            if !linkedProviders.contains(provider) {
-                linkedProviders.append(provider)
-            }
-            return ProfileAccount(linkedProviders: linkedProviders)
-        }
-    }
-
-    func unlink(_ provider: MHSocialLoginProvider) async throws -> ProfileAccount {
-        try lock.withLock {
-            guard !linkedProviders.isEmpty else { throw StubProfileAccountError.signedOut }
-            guard linkedProviders.count > 1 else { throw StubProfileAccountError.lastLoginMethod }
-            linkedProviders.removeAll { $0 == provider }
-            return ProfileAccount(linkedProviders: linkedProviders)
-        }
+    func execute() async throws {
+        session.clear()
     }
 }
 
-enum StubProfileAccountError: Error {
-    case signedOut
-    case lastLoginMethod
-}
+struct MockWithdrawUseCase: WithdrawUseCase {
+    let session: MockAuthSession
 
-extension MockAuthSession: RoomFormSignInGate {
-    func isSignedIn() async -> Bool {
-        hasAccount
-    }
-
-    func signIn(with provider: MHSocialLoginProvider) async -> RoomFormSignInResult {
-        try? await Task.sleep(for: .milliseconds(300))
-        guard provider == .kakao else { return .failed }
-        _ = markSignedIn(with: provider)
-        return .signedIn
+    func execute() async throws {
+        session.clear()
     }
 }
 
-private extension MHSocialLoginProvider {
-    init(_ provider: SignInProvider) {
-        switch provider {
-        case .kakao: self = .kakao
-        case .apple: self = .apple
-        case .google: self = .google
-        }
+struct MockLinkIdentityUseCase: LinkIdentityUseCase {
+    let session: MockAuthSession
+    let lastKnownProfile: MockIdentityLastKnownProfileUseCase
+
+    func execute(provider: SocialProvider) async throws -> Profile {
+        try session.link(provider)
+        return lastKnownProfile.current()
+    }
+}
+
+struct MockUnlinkIdentityUseCase: UnlinkIdentityUseCase {
+    let session: MockAuthSession
+    let lastKnownProfile: MockIdentityLastKnownProfileUseCase
+
+    func execute(provider: SocialProvider) async throws -> Profile {
+        try session.unlink(provider)
+        return lastKnownProfile.current()
+    }
+}
+
+struct MockIdentityFetchProfileUseCase: FetchProfileUseCase {
+    let base: FetchProfileUseCase
+    let session: MockAuthSession
+
+    func execute() async throws -> Profile {
+        session.applyIdentities(to: try await base.execute())
+    }
+}
+
+struct MockIdentityLastKnownProfileUseCase: LastKnownProfileUseCase {
+    let base: LastKnownProfileUseCase
+    let session: MockAuthSession
+
+    func execute() -> Profile? {
+        base.execute().map(session.applyIdentities(to:))
+    }
+
+    func current() -> Profile {
+        session.applyIdentities(to: base.execute() ?? Profile(id: "", nickname: "", avatarColor: nil, createdAt: nil))
     }
 }

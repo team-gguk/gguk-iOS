@@ -14,7 +14,8 @@ import RoomShareUI
 /// 자식은 그 좁은 창만 보고, 조립부(App)는 지금처럼 `ArchiveDeps` 하나만 준수하면 된다.
 public protocol ArchiveDeps: RoomShareCreateRoomDeps, PlaceDetailDeps {
     var fetchRooms: FetchRoomsUseCase { get }
-    var roomCreationSignInGate: any RoomFormSignInGate { get }
+    var fetchProfile: FetchProfileUseCase { get }
+    var signIn: SocialSignInUseCase { get }
     /// 방 상세 케밥 → 방 편집(004-5). 생성(`createRoom`)은 자식 flow 의 좁은 창
     /// (``RoomShareCreateRoomDeps``)에 있고, 편집은 이 flow 만 쓴다.
     var updateRoom: UpdateRoomUseCase { get }

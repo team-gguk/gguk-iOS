@@ -1,4 +1,4 @@
-import DesignSystem
+import Domain
 import Foundation
 import MVI
 import SavePostUI
@@ -33,10 +33,6 @@ public enum SaveLinkRooms: Equatable {
 }
 
 /// reduce 가 쓰는 바깥 작업.
-///
-/// 규약(문서 5절 체크리스트)은 "reduce 는 UseCase 를 받는다"인데, `ShareExtensionUI` 는 공용 UI
-/// 레이어라 `Domain` 을 알지 않는다. UseCase → 클로저 변환은 익스텐션 조립부가 맡는다
-/// (`ShareExtensionDependencies`).
 public struct SaveLinkDependencies: Sendable {
     /// 저장할 수 있는 방 목록.
     public var loadRooms: @Sendable () async throws -> [SavePostRoom]
@@ -44,21 +40,41 @@ public struct SaveLinkDependencies: Sendable {
     public var save: @Sendable (URL, Set<String>) async throws -> Void
     /// 저장 완료 피드백을 화면에 띄워두는 시간.
     public var holdCompletion: @Sendable () async -> Void
-    public var isSignedIn: @Sendable () async -> Bool
-    public var signIn: @Sendable (MHSocialLoginProvider) async -> SaveLinkSignInResult
+    public var fetchProfile: FetchProfileUseCase
+    public var signIn: SocialSignInUseCase
 
     public init(
         loadRooms: @escaping @Sendable () async throws -> [SavePostRoom],
         save: @escaping @Sendable (URL, Set<String>) async throws -> Void,
         holdCompletion: @escaping @Sendable () async -> Void,
-        isSignedIn: @escaping @Sendable () async -> Bool,
-        signIn: @escaping @Sendable (MHSocialLoginProvider) async -> SaveLinkSignInResult
+        fetchProfile: FetchProfileUseCase,
+        signIn: SocialSignInUseCase
     ) {
         self.loadRooms = loadRooms
         self.save = save
         self.holdCompletion = holdCompletion
-        self.isSignedIn = isSignedIn
+        self.fetchProfile = fetchProfile
         self.signIn = signIn
+    }
+}
+
+extension SaveLinkDependencies {
+    func isSignedIn() async -> Bool {
+        guard let profile = try? await fetchProfile.execute() else { return false }
+        return !profile.isGuest
+    }
+
+    func signIn(with provider: SocialProvider) async -> SaveLinkSignInResult {
+        do {
+            _ = try await signIn.execute(provider: provider)
+            return .signedIn
+        } catch is CancellationError {
+            return .cancelled
+        } catch DomainError.signInCancelled {
+            return .cancelled
+        } catch {
+            return .failed
+        }
     }
 }
 
@@ -116,7 +132,7 @@ public enum SaveLinkAction: Equatable {
     case tapClose
     case tapCreateSharedRoom
     case signInChecked(isSignedIn: Bool)
-    case selectLoginProvider(MHSocialLoginProvider)
+    case selectLoginProvider(SocialProvider)
     case dismissLoginSheet
     case signInFinished(SaveLinkSignInResult)
     case dismissSignInNotice
@@ -230,7 +246,7 @@ public func saveLinkReducer(
             state.isLoginSheetPresented = false
             state.isSigningIn = true
             return .run { send in
-                send(.signInFinished(await dependencies.signIn(provider)))
+                send(.signInFinished(await dependencies.signIn(with: provider)))
             }
 
         case .dismissLoginSheet:

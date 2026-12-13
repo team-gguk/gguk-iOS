@@ -311,7 +311,7 @@ final class AppCoordinator {
     private func presentJoinGate(for invite: PendingInvite) {
         let store = InviteJoinGateStore(
             InviteJoinGateState(),
-            reduce: inviteJoinGateReducer(gate: deps.roomCreationSignInGate),
+            reduce: inviteJoinGateReducer(gate: RoomFormSignInGate(fetchProfile: deps.fetchProfile, signIn: deps.signIn)),
             handle: { [weak self] in self?.handleJoinGate($0, invite: invite) }
         )
         inviteJoinGate = store

@@ -1,4 +1,5 @@
 import DesignSystem
+import Domain
 import LoginSheetUI
 import SwiftUI
 
@@ -18,7 +19,7 @@ struct ProfileAccountInfoScreen: View {
 
 private enum AccountDialog: Identifiable {
     case logout
-    case unlink(MHSocialLoginProvider)
+    case unlink(SocialProvider)
 
     var id: String {
         switch self {
@@ -39,7 +40,7 @@ struct ProfileAccountInfoContentView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     sectionTitle("로그인 방법")
                     VStack(spacing: Metric.rowGap) {
-                        ForEach(state.loginMethods) { provider in
+                        ForEach(state.loginMethods, id: \.self) { provider in
                             methodRow(provider)
                         }
                     }
@@ -81,8 +82,8 @@ struct ProfileAccountInfoContentView: View {
         .sheet(isPresented: linkSheetBinding) {
             LoginSheetView(
                 copy: .addLoginMethod,
-                providers: state.linkableProviders,
-                onSelect: { send(.selectLinkProvider($0)) },
+                providers: state.linkableProviders.map(MHSocialLoginProvider.init),
+                onSelect: { send(.selectLinkProvider(SocialProvider($0))) },
                 onDismiss: { send(.dismissLinkSheet) }
             )
             .presentationDetents([.height(342)])
@@ -128,7 +129,7 @@ struct ProfileAccountInfoContentView: View {
             .frame(height: Metric.titleHeight, alignment: .leading)
     }
 
-    private func methodRow(_ provider: MHSocialLoginProvider) -> some View {
+    private func methodRow(_ provider: SocialProvider) -> some View {
         HStack(spacing: 8) {
             Text(provider.methodName)
                 .mhTypography(.body1ReadingRegular)
@@ -178,7 +179,7 @@ struct ProfileAccountInfoContentView: View {
     }
 }
 
-private extension MHSocialLoginProvider {
+private extension SocialProvider {
     var methodName: String {
         switch self {
         case .kakao: "카카오"

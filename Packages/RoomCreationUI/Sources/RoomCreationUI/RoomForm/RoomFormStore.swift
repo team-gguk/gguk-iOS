@@ -20,7 +20,7 @@ public enum RoomFormMode: Equatable, Sendable {
 /// > 모드마다 자기 UseCase 만 든다 — 둘을 평평하게 받으면 `.create` 인데 `update` 가 주입된 조합이
 /// > 그냥 컴파일된다.
 public enum RoomFormDeps: Sendable {
-    case create(create: CreateRoomUseCase, signInGate: (any RoomFormSignInGate)? = nil)
+    case create(create: CreateRoomUseCase, signInGate: RoomFormSignInGate? = nil)
     /// 편집 — 호출부가 이미 들고 있는 방을 통째로 받는다(수정 대상 id + 폼 초기값).
     case edit(room: Room, update: UpdateRoomUseCase)
 
@@ -31,7 +31,7 @@ public enum RoomFormDeps: Sendable {
         }
     }
 
-    var signInGate: (any RoomFormSignInGate)? {
+    var signInGate: RoomFormSignInGate? {
         switch self {
         case .create(_, let gate): gate
         case .edit: nil
@@ -174,7 +174,7 @@ public enum RoomFormAction: Equatable {
     /// 실패 안내를 닫는다 — 화면이 잠깐 띄웠다 스스로 거둔다.
     case dismissSaveError
     case signInChecked(isSignedIn: Bool)
-    case selectLoginProvider(MHSocialLoginProvider)
+    case selectLoginProvider(SocialProvider)
     case dismissLoginSheet
     case signInFinished(RoomFormSignInResult)
     case dismissSignInNotice

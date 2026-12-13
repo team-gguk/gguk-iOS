@@ -83,7 +83,7 @@ struct RoomFormContent: View {
             LoginSheetView(
                 copy: .sharedRoomGate,
                 providers: [.kakao, .apple],
-                onSelect: { send(.selectLoginProvider($0)) },
+                onSelect: { send(.selectLoginProvider(SocialProvider($0))) },
                 onDismiss: { send(.dismissLoginSheet) }
             )
             .presentationDetents([.height(342)])
