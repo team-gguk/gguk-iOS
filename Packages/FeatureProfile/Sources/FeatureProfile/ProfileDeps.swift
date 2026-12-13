@@ -8,4 +8,5 @@ public protocol ProfileDeps {
     var updateProfile: UpdateProfileUseCase { get }
     var notificationSetting: NotificationSettingUseCase { get }
     var locationSetting: LocationSettingUseCase { get }
+    var accountSession: ProfileAccountSession { get }
 }

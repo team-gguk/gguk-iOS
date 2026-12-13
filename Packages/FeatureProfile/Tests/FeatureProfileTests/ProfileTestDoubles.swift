@@ -1,3 +1,4 @@
+import DesignSystem
 import Domain
 @testable import FeatureProfile
 
@@ -68,4 +69,24 @@ struct StubProfileDeps: ProfileDeps {
     var updateProfile: UpdateProfileUseCase = StubUpdateProfileUseCase()
     var notificationSetting: NotificationSettingUseCase = StubNotificationSettingUseCase()
     var locationSetting: LocationSettingUseCase = StubLocationSettingUseCase()
+    var accountSession: ProfileAccountSession = StubAccountSession()
+}
+
+struct StubAccountError: Error {}
+
+struct StubAccountSession: ProfileAccountSession {
+    var account: ProfileAccount?
+    var signInFails = false
+    var signOutFails = false
+
+    func currentAccount() -> ProfileAccount? { account }
+
+    func signIn(with provider: MHSocialLoginProvider) async throws -> ProfileAccount {
+        if signInFails { throw StubAccountError() }
+        return ProfileAccount(linkedProviders: [provider])
+    }
+
+    func signOut() async throws {
+        if signOutFails { throw StubAccountError() }
+    }
 }
