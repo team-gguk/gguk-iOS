@@ -1,4 +1,5 @@
 import DesignSystem
+import Domain
 import ProfileSetupUI
 import RoomCreationUI
 import SwiftUI
@@ -51,7 +52,7 @@ struct LoginChoiceContentView: View {
         LoginChoiceLayout(
             providers: store.state.providers.map(\.socialLoginProvider),
             hasFailed: store.state.hasFailed,
-            onSelect: { store.send(.tapSignIn(SignInProvider($0))) },
+            onSelect: { store.send(.tapSignIn(SocialProvider($0))) },
             onBrowse: { store.send(.tapBrowse) }
         )
     }
@@ -134,7 +135,7 @@ struct LoginChoiceLayout: View {
     }
 }
 
-extension SignInProvider {
+extension SocialProvider {
     init(_ provider: MHSocialLoginProvider) {
         switch provider {
         case .kakao: self = .kakao
