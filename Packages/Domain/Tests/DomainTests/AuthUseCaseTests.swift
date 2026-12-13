@@ -37,7 +37,10 @@ private final class FakeSession: AuthSessionRepository, @unchecked Sendable {
     var session = false
     private(set) var guestCount = 0
 
+    var restorable = false
+
     func hasSession() async -> Bool { session }
+    func restoreSession() async throws -> Bool { session || restorable }
     func startGuest() async throws { guestCount += 1; session = true }
     func signIn(with credential: SocialCredential) async throws {
         if let signInError { throw signInError }
@@ -195,12 +198,26 @@ private final class SpyCache: LastKnownProfileRepository, @unchecked Sendable {
         #expect(accounts.withdrawCount == 1)
     }
 
-    @Test func 세션이_없으면_게스트로_시작한다() async throws {
+    @Test func 게스트_시작은_세션이_없을_때만_발급받는다() async throws {
         let session = FakeSession()
 
-        try await DefaultEnsureSessionUseCase(session: session).execute()
-        try await DefaultEnsureSessionUseCase(session: session).execute()
+        try await DefaultStartGuestSessionUseCase(session: session).execute()
+        try await DefaultStartGuestSessionUseCase(session: session).execute()
 
         #expect(session.guestCount == 1)
+    }
+
+    @Test func 복원할_세션이_없으면_거짓이고_게스트를_만들지_않는다() async throws {
+        let session = FakeSession()
+
+        #expect(try await DefaultRestoreSessionUseCase(session: session).execute() == false)
+        #expect(session.guestCount == 0)
+    }
+
+    @Test func 이어쓸_세션이_있으면_참이다() async throws {
+        let session = FakeSession()
+        session.restorable = true
+
+        #expect(try await DefaultRestoreSessionUseCase(session: session).execute())
     }
 }
