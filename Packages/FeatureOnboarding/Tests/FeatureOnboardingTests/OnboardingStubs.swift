@@ -6,6 +6,7 @@ import Foundation
 /// 온보딩 Coordinator 배선 테스트용 deps. 라우팅만 보는 테스트라 UseCase 는 실제로 부르지 않는다.
 struct StubOnboardingDeps: OnboardingDeps {
     var signIn: SocialSignInUseCase = StubSignIn(outcome: .newMember)
+    var startGuest: StartGuestSessionUseCase = StubStartGuest()
     var registerProfile: RegisterProfileUseCase = StubRegisterProfile()
     var createRoom: CreateRoomUseCase = StubCreateRoom()
     var fetchInviteCode: FetchInviteCodeUseCase = StubFetchInviteCode()

@@ -64,7 +64,7 @@ public final class OnboardingCoordinator: Coordinator {
     func makeLoginChoiceStore() -> LoginChoiceStore {
         LoginChoiceStore(
             LoginChoiceState(),
-            reduce: loginChoiceReducer(signIn: deps.signIn),
+            reduce: loginChoiceReducer(signIn: deps.signIn, startGuest: deps.startGuest),
             handle: { [weak self] in self?.handle($0) }
         )
     }

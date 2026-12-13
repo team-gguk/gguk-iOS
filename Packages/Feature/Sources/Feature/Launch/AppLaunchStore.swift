@@ -93,7 +93,7 @@ public typealias AppLaunchStore = Store<AppLaunchState, AppLaunchAction, Never>
 
 /// 순수 reduce. 의존성(UseCase)은 `Effect.run` 안에서만 쓴다.
 public func appLaunchReducer(
-    ensureSession: EnsureSessionUseCase,
+    restoreSession: RestoreSessionUseCase,
     fetchProfile: FetchProfileUseCase,
     timing: AppLaunchTiming = .default
 ) -> (inout AppLaunchState, AppLaunchAction) -> Effect<AppLaunchAction, Never> {
@@ -102,7 +102,7 @@ public func appLaunchReducer(
         case .start:
             guard state.phase == .idle else { return .none }
             state.phase = .loading
-            return establishSession(ensureSession, fetchProfile, timing)
+            return establishSession(restoreSession, fetchProfile, timing)
 
         case .attemptIsSlow:
             guard state.phase == .loading else { return .none }
@@ -140,7 +140,7 @@ public func appLaunchReducer(
         case .retryNow:
             guard state.phase == .loading else { return .none }
             state.notice = nil                  // 다시 시도하는 동안은 안내를 지운다
-            return establishSession(ensureSession, fetchProfile, timing)
+            return establishSession(restoreSession, fetchProfile, timing)
 
         // 기록할 것이 없다. 온보딩을 마쳤다는 사실은 **서버에 회원이 생긴 것** 그 자체이고,
         // 다음 실행은 그걸 `GET /me` 로 다시 확인한다.
@@ -161,7 +161,7 @@ public func appLaunchReducer(
 ///
 /// 대가는 앱 시작마다 네트워크 1회다. 실패는 스낵바와 자동 재시도가 받는다.
 private func establishSession(
-    _ ensureSession: EnsureSessionUseCase,
+    _ restoreSession: RestoreSessionUseCase,
     _ fetchProfile: FetchProfileUseCase,
     _ timing: AppLaunchTiming
 ) -> Effect<AppLaunchAction, Never> {
@@ -179,7 +179,10 @@ private func establishSession(
         defer { notices.cancel() }
 
         do {
-            _ = try await ensureSession.execute()
+            guard try await restoreSession.execute() else {
+                send(.sessionReady(needsOnboarding: true))
+                return
+            }
             _ = try await fetchProfile.execute()
             send(.sessionReady(needsOnboarding: false))
         // 미등록은 인증 실패가 아니다 — 온보딩을 마치면 풀린다. 실패로 보내면
