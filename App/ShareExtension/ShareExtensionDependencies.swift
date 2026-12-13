@@ -1,6 +1,5 @@
 import Core
 import Data
-import DesignSystem
 import Domain
 import Foundation
 import Networking
@@ -25,35 +24,15 @@ struct ShareExtensionDependencies {
         self.saveLink = DefaultSaveLinkToRoomsUseCase(repository: SaveLinkRepositoryImpl(client: client))
     }
 
-    /// UseCase → 화면이 받는 클로저로 옮긴다. `ShareExtensionUI` 는 공용 UI 레이어라
-    /// `Domain` 을 알지 않으므로, 이 변환이 조립부의 몫이다.
     func makeSaveLinkDependencies() -> SaveLinkDependencies {
         SaveLinkDependencies(
             loadRooms: { try await fetchRooms.execute().map(SavePostRoom.init(_:)) },
             save: { url, roomIDs in try await saveLink.execute(url: url, roomIDs: roomIDs) },
             // 완료 스낵바를 읽을 시간. 이만큼 지나면 익스텐션이 스스로 닫힌다.
             holdCompletion: { try? await Task.sleep(for: .seconds(1.2)) },
-            isSignedIn: { [authSession] in await Self.isSignedIn(fetchProfile: authSession) },
-            signIn: { [authSession] provider in await Self.signIn(SocialProvider(provider), with: authSession) }
+            fetchProfile: authSession,
+            signIn: authSession
         )
-    }
-
-    private static func isSignedIn(fetchProfile: FetchProfileUseCase) async -> Bool {
-        guard let profile = try? await fetchProfile.execute() else { return false }
-        return !profile.isGuest
-    }
-
-    private static func signIn(_ provider: SocialProvider, with signIn: SocialSignInUseCase) async -> SaveLinkSignInResult {
-        do {
-            _ = try await signIn.execute(provider: provider)
-            return .signedIn
-        } catch is CancellationError {
-            return .cancelled
-        } catch DomainError.signInCancelled {
-            return .cancelled
-        } catch {
-            return .failed
-        }
     }
 }
 
@@ -75,15 +54,5 @@ extension ShareExtensionMockAuthSession: SocialSignInUseCase {
         guard provider == .kakao else { throw DomainError.providerUnavailable }
         lock.withLock { self.provider = provider }
         return .newMember
-    }
-}
-
-private extension SocialProvider {
-    init(_ provider: MHSocialLoginProvider) {
-        switch provider {
-        case .kakao: self = .kakao
-        case .apple: self = .apple
-        case .google: self = .google
-        }
     }
 }
