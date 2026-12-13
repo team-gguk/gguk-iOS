@@ -32,6 +32,9 @@
 		D3595F6B764F0A8C5C5B394C /* DesignSystem in Frameworks */ = {isa = PBXBuildFile; productRef = 069920554A729CBEA8A1355E /* DesignSystem */; };
 		EF181DA0B0BF234230F6166A /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7D5B97B3011ED2B8B8D6A82 /* SceneDelegate.swift */; };
 		F020EE47FD9AFF29CB232A2C /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3698F892C87398A1AB1FF12E /* AppDelegate.swift */; };
+		AU100000000000000000C4B1 /* AppleCredentialProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = AU100000000000000000C4F1 /* AppleCredentialProvider.swift */; };
+		AU100000000000000000C5B1 /* SocialCredentialRepositoryImpl.swift in Sources */ = {isa = PBXBuildFile; fileRef = AU100000000000000000C5F1 /* SocialCredentialRepositoryImpl.swift */; };
+		AU100000000000000000C6B1 /* FirebaseLegacyTokenReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = AU100000000000000000C6F1 /* FirebaseLegacyTokenReader.swift */; };
 		AU10000000000000000000B1 /* FirebaseAuthRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = AU10000000000000000000F1 /* FirebaseAuthRepository.swift */; };
 		PE10000000000000000000B1 /* SystemPermissionRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = PE10000000000000000000F1 /* SystemPermissionRepository.swift */; };
 		PE10000000000000000000B2 /* RemoteNotificationRegistrationRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = PE10000000000000000000F2 /* RemoteNotificationRegistrationRepository.swift */; };
@@ -71,6 +74,9 @@
 		35D426C5753A372F270C6E9D /* Networking */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Networking; path = ../Packages/Networking; sourceTree = SOURCE_ROOT; };
 		FAB1000000000000000000F1 /* Logging */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Logging; path = ../Packages/Logging; sourceTree = SOURCE_ROOT; };
 		3698F892C87398A1AB1FF12E /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
+		AU100000000000000000C4F1 /* AppleCredentialProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleCredentialProvider.swift; sourceTree = "<group>"; };
+		AU100000000000000000C5F1 /* SocialCredentialRepositoryImpl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SocialCredentialRepositoryImpl.swift; sourceTree = "<group>"; };
+		AU100000000000000000C6F1 /* FirebaseLegacyTokenReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirebaseLegacyTokenReader.swift; sourceTree = "<group>"; };
 		AU10000000000000000000F1 /* FirebaseAuthRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirebaseAuthRepository.swift; sourceTree = "<group>"; };
 		PE10000000000000000000F1 /* SystemPermissionRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemPermissionRepository.swift; sourceTree = "<group>"; };
 		PE10000000000000000000F2 /* RemoteNotificationRegistrationRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteNotificationRegistrationRepository.swift; sourceTree = "<group>"; };
@@ -224,6 +230,9 @@
 			isa = PBXGroup;
 			children = (
 				AU10000000000000000000F1 /* FirebaseAuthRepository.swift */,
+				AU100000000000000000C6F1 /* FirebaseLegacyTokenReader.swift */,
+				AU100000000000000000C5F1 /* SocialCredentialRepositoryImpl.swift */,
+				AU100000000000000000C4F1 /* AppleCredentialProvider.swift */,
 				AU10000000000000000000F2 /* FirebaseAuthTokenProvider.swift */,
 				AU10000000000000000000F3 /* FirebaseSession.swift */,
 			);
@@ -547,6 +556,9 @@
 				F020EE47FD9AFF29CB232A2C /* AppDelegate.swift in Sources */,
 				EF181DA0B0BF234230F6166A /* SceneDelegate.swift in Sources */,
 				AU10000000000000000000B1 /* FirebaseAuthRepository.swift in Sources */,
+				AU100000000000000000C6B1 /* FirebaseLegacyTokenReader.swift in Sources */,
+				AU100000000000000000C5B1 /* SocialCredentialRepositoryImpl.swift in Sources */,
+				AU100000000000000000C4B1 /* AppleCredentialProvider.swift in Sources */,
 				PE10000000000000000000B1 /* SystemPermissionRepository.swift in Sources */,
 				PE10000000000000000000B2 /* RemoteNotificationRegistrationRepository.swift in Sources */,
 				PU10000000000000000000B1 /* FCMPushTokenProvider.swift in Sources */,
