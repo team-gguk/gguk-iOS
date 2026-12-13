@@ -16,6 +16,7 @@ enum LoginChoiceAction: Equatable {
     case tapBrowse
     case guestStarted
     case guestStartFailed
+    case dismissFailure
 }
 
 enum LoginChoiceNav: Equatable, Sendable {
@@ -80,6 +81,9 @@ func loginChoiceReducer(
         case .guestStartFailed:
             state.isStartingGuest = false
             state.hasFailed = true
+            return .none
+        case .dismissFailure:
+            state.hasFailed = false
             return .none
         }
     }

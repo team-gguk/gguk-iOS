@@ -139,6 +139,19 @@ struct LoginChoiceReducerTests {
         }
         store.finish()
     }
+
+    @Test("L1 — 실패 안내는 닫기 신호를 받으면 사라진다")
+    func dismissFailure_clearsSnackbar() async {
+        let store = TestStore(
+            LoginChoiceState(hasFailed: true),
+            reduce: loginChoiceReducer(signIn: StubSignIn(outcome: .newMember), startGuest: StubStartGuest())
+        )
+
+        await store.send(.dismissFailure) {
+            $0.hasFailed = false
+        }
+        store.finish()
+    }
 }
 
 struct StubStartGuest: StartGuestSessionUseCase {

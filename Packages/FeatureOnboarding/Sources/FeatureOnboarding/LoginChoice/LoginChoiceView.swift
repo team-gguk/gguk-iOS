@@ -55,6 +55,11 @@ struct LoginChoiceContentView: View {
             onSelect: { store.send(.tapSignIn(SocialProvider($0))) },
             onBrowse: { store.send(.tapBrowse) }
         )
+        .task(id: store.state.hasFailed) {
+            guard store.state.hasFailed else { return }
+            do { try await Task.sleep(for: .seconds(3)) } catch { return }
+            store.send(.dismissFailure)
+        }
     }
 }
 
@@ -109,11 +114,13 @@ struct LoginChoiceLayout: View {
         .overlay(alignment: .bottom) {
             if hasFailed {
                 MHSnackbar(title: "로그인에 실패했어요. 다시 시도해주세요", icon: .circleExclamation)
+                    .transition(.opacity)
                     .padding(.horizontal, Metric.horizontalPadding)
                     .padding(.bottom, Metric.snackbarBottom)
                     .accessibilityIdentifier("LoginChoice.error")
             }
         }
+        .animation(.easeInOut(duration: 0.2), value: hasFailed)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("LoginChoice.screen")
     }
