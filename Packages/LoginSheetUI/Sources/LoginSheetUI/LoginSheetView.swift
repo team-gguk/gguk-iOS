@@ -30,7 +30,7 @@ public struct LoginSheetView: View {
                 .frame(maxWidth: .infinity)
             Spacer().frame(height: LoginSheetMetrics.titleToMessage)
             Text(copy.message)
-                .mhTypography(.body1NormalMedium)
+                .mhTypography(copy.messageTypography)
                 .foregroundStyle(.mhLabelAlternative)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
@@ -42,7 +42,7 @@ public struct LoginSheetView: View {
             }
             if let dismissTitle = copy.dismissTitle {
                 Spacer().frame(height: LoginSheetMetrics.buttonsToDismiss)
-                MHTextButton(dismissTitle, variant: .assistive, action: onDismiss)
+                MHTextButton(dismissTitle, variant: .assistive, size: .body2, action: onDismiss)
                     .accessibilityIdentifier("LoginSheet.dismiss")
             }
         }

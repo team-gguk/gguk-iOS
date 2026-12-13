@@ -1,11 +1,20 @@
+import DesignSystem
+
 public struct LoginSheetCopy: Equatable, Sendable {
     public let title: String
     public let message: String
+    public let messageTypography: MHTypography
     public let dismissTitle: String?
 
-    public init(title: String, message: String, dismissTitle: String? = "나중에 할게요") {
+    public init(
+        title: String,
+        message: String,
+        messageTypography: MHTypography = .body1NormalMedium,
+        dismissTitle: String? = "나중에 할게요"
+    ) {
         self.title = title
         self.message = message
+        self.messageTypography = messageTypography
         self.dismissTitle = dismissTitle
     }
 }
@@ -18,7 +27,8 @@ public extension LoginSheetCopy {
 
     static let signInOrSignUp = LoginSheetCopy(
         title: "로그인 또는 회원가입",
-        message: "처음이라면 바로 가입되고,\n이미 계정이 있다면 로그인돼요."
+        message: "처음이라면 바로 가입되고,\n이미 계정이 있다면 로그인돼요.",
+        messageTypography: .body2NormalMedium
     )
 
     static let addLoginMethod = LoginSheetCopy(
