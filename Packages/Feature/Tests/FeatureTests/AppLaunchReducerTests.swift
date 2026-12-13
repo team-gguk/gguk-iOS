@@ -4,16 +4,13 @@ import MVITestSupport
 @testable import Feature
 
 private struct CancellingEnsureSession: EnsureSessionUseCase {
-    func execute() async throws -> UserSession { throw CancellationError() }
+    func execute() async throws { throw CancellationError() }
 }
 
 private struct StubEnsureSession: EnsureSessionUseCase {
-    var result: Result<UserSession, DomainError> = .success(UserSession(userID: "uid-1"))
-    func execute() async throws -> UserSession {
-        switch result {
-        case .success(let session): return session
-        case .failure(let error): throw error
-        }
+    var result: Result<Void, DomainError> = .success(())
+    func execute() async throws {
+        try result.get()
     }
 }
 
@@ -25,10 +22,9 @@ private final class FailingOnceEnsureSession: EnsureSessionUseCase, @unchecked S
 
     init(error: DomainError) { self.error = error }
 
-    func execute() async throws -> UserSession {
+    func execute() async throws {
         attempts += 1
         if attempts == 1 { throw error }
-        return UserSession(userID: "uid-1")
     }
 }
 

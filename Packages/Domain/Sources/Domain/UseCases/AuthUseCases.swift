@@ -70,13 +70,16 @@ public struct DefaultSignOutUseCase: SignOutUseCase {
 
 public struct DefaultWithdrawUseCase: WithdrawUseCase {
     private let accounts: AccountRepository
+    private let session: AuthSessionRepository
 
-    public init(accounts: AccountRepository) {
+    public init(accounts: AccountRepository, session: AuthSessionRepository) {
         self.accounts = accounts
+        self.session = session
     }
 
     public func execute() async throws {
         try await accounts.withdraw()
+        try? await session.signOut()
     }
 }
 

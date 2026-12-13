@@ -34,8 +34,11 @@ private final class FakeSession: AuthSessionRepository, @unchecked Sendable {
     private(set) var signedInWith: [SocialCredential] = []
     private(set) var signOutCount = 0
 
-    func hasSession() async -> Bool { !signedInWith.isEmpty }
-    func startGuest() async throws {}
+    var session = false
+    private(set) var guestCount = 0
+
+    func hasSession() async -> Bool { session }
+    func startGuest() async throws { guestCount += 1; session = true }
     func signIn(with credential: SocialCredential) async throws {
         if let signInError { throw signInError }
         signedInWith.append(credential)
@@ -186,9 +189,18 @@ private final class SpyCache: LastKnownProfileRepository, @unchecked Sendable {
         let accounts = FakeAccounts()
 
         try await DefaultSignOutUseCase(session: session).execute()
-        try await DefaultWithdrawUseCase(accounts: accounts).execute()
+        try await DefaultWithdrawUseCase(accounts: accounts, session: session).execute()
 
-        #expect(session.signOutCount == 1)
+        #expect(session.signOutCount == 2)
         #expect(accounts.withdrawCount == 1)
+    }
+
+    @Test func 세션이_없으면_게스트로_시작한다() async throws {
+        let session = FakeSession()
+
+        try await DefaultEnsureSessionUseCase(session: session).execute()
+        try await DefaultEnsureSessionUseCase(session: session).execute()
+
+        #expect(session.guestCount == 1)
     }
 }
