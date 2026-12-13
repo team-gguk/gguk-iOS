@@ -27,6 +27,21 @@ public struct AuthSessionRepositoryImpl: AuthSessionRepository {
         store.load()?.isRefreshValid(at: now()) ?? false
     }
 
+    public func restoreSession() async throws -> Bool {
+        if await hasSession() { return true }
+        guard let legacy = await legacyToken() else { return false }
+        do {
+            try await issue(AuthAPI.guest(bearer: legacy))
+            return true
+        } catch DomainError.networkUnavailable {
+            throw DomainError.networkUnavailable
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            return false
+        }
+    }
+
     public func startGuest() async throws {
         let legacy = await legacyToken()
         try await issue(AuthAPI.guest(bearer: legacy))
