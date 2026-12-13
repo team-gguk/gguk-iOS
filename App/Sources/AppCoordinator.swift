@@ -7,6 +7,7 @@ import FeatureNotification
 import FeatureOnboarding
 import FeatureProfile
 import Logging
+import RoomCreationUI
 import SwiftUI
 
 /// 탭 밖에서 들어오는 이동의 도착지. **장소·방 모두 저장 탭에서 연다** — 홈 탭도 같은 장소 상세를
@@ -30,6 +31,7 @@ enum InviteNotice: Equatable {
     case connectionLost
     /// 그 밖의 실패.
     case temporary
+    case signInFailed
 }
 
 /// 앱 최상위 Coordinator. 탭별 flow Coordinator 와 진입 게이트를 소유한다.
@@ -66,6 +68,7 @@ final class AppCoordinator {
     private(set) var inviteNotice: InviteNotice?
     private var noticeDismissTask: Task<Void, Never>?
     private var acceptTask: Task<Void, Never>?
+    private(set) var inviteJoinGate: InviteJoinGateStore?
 
     /// 지금 확인 중인 초대 코드. 같은 링크가 두 번 도착하는 것을 막는다 — 아래 `resolveInvite` 참조.
     private var resolvingCode: String?
@@ -300,6 +303,32 @@ final class AppCoordinator {
     private func performAccept() async {
         guard let invite = pendingInvite else { return }
         pendingInvite = nil
+        presentJoinGate(for: invite)
+    }
+
+    private func presentJoinGate(for invite: PendingInvite) {
+        let store = InviteJoinGateStore(
+            InviteJoinGateState(),
+            reduce: inviteJoinGateReducer(gate: deps.roomCreationSignInGate),
+            handle: { [weak self] in self?.handleJoinGate($0, invite: invite) }
+        )
+        inviteJoinGate = store
+        store.send(.start)
+    }
+
+    private func handleJoinGate(_ nav: InviteJoinGateNav, invite: PendingInvite) {
+        inviteJoinGate = nil
+        switch nav {
+        case .proceed:
+            Task { [weak self] in await self?.join(invite) }
+        case .cancelled:
+            Log.info("초대 합류 전 로그인을 취소했다")
+        case .failed:
+            showInviteNotice(.signInFailed)
+        }
+    }
+
+    private func join(_ invite: PendingInvite) async {
         isResolvingInvite = true
         defer { isResolvingInvite = false }
 
