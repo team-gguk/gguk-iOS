@@ -1,5 +1,6 @@
 import Core
 import Data
+import DesignSystem
 import Domain
 import Feature
 import FeatureArchive
@@ -53,6 +54,7 @@ struct AppDependencies: MemberDeps, HomeDeps, ArchiveDeps, NotificationDeps, Lau
     let notificationSetting: NotificationSettingUseCase
     let entryPermissions: RequestEntryPermissionsUseCase
     let locationSetting: LocationSettingUseCase
+    let accountSession: ProfileAccountSession
     /// 방 상세 거리순 정렬(004-1 ⑥)의 기준점 — "내 기준 3km" 를 재려면 내 위치가 있어야 한다.
     let currentLocation: CurrentLocationUseCase
     let fetchInviteCode: FetchInviteCodeUseCase
@@ -166,6 +168,7 @@ struct AppDependencies: MemberDeps, HomeDeps, ArchiveDeps, NotificationDeps, Lau
         // 세 프로필 유스케이스가 **같은 캐시**를 지난다 — 어느 경로로 프로필을 얻었든(앱 시작의
         // 등록 여부 판단 포함) 다음 마이페이지 진입의 첫 프레임이 채워진다.
         let profileCache = InMemoryLastKnownProfileRepository()
+        self.accountSession = StubProfileAccountSession()
         self.lastKnownProfile = DefaultLastKnownProfileUseCase(cache: profileCache)
 
         // 프로필 등록: 실 API(POST /api/v1/users). 등록은 인증 미들웨어를 부분만 타므로
@@ -248,5 +251,24 @@ struct StubFetchMemberUseCase: FetchMemberUseCase {
     func execute(id: MemberID) async throws -> Member {
         try? await Task.sleep(nanoseconds: 300_000_000)   // 로딩 상태 시범용 지연
         return Member(id: id, name: "김유빈", email: "newbean@mashup.kr")
+    }
+}
+
+final class StubProfileAccountSession: ProfileAccountSession, @unchecked Sendable {
+    private let lock = NSLock()
+    private var account: ProfileAccount?
+
+    func currentAccount() -> ProfileAccount? {
+        lock.withLock { account }
+    }
+
+    func signIn(with provider: MHSocialLoginProvider) async throws -> ProfileAccount {
+        let signedIn = ProfileAccount(linkedProviders: [provider])
+        lock.withLock { account = signedIn }
+        return signedIn
+    }
+
+    func signOut() async throws {
+        lock.withLock { account = nil }
     }
 }
