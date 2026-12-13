@@ -1,4 +1,5 @@
 import DesignSystem
+import LoginSheetUI
 import ProfileSetupUI
 import SwiftUI
 
@@ -29,6 +30,9 @@ public struct ProfileTabView: View {
                         )
                         // 내비바를 숨기면 SwiftUI 가 엣지 백스와이프도 함께 꺼서 되살린다(``NotificationTabView`` 선례).
                         .enablesBackSwipe()
+                    case .accountInfo(let account):
+                        ProfileAccountInfoScreen(makeStore: { coordinator.makeAccountInfoStore(account: account) })
+                            .enablesBackSwipe()
                     }
                 }
         }
@@ -40,6 +44,17 @@ public struct ProfileTabView: View {
         // 아니라 진입·복귀 시점마다 재조회")이고, 프로필 재조회는 스펙에 없는 구현 선택이다
         // (스펙이 프로필에 요구하는 건 FR-003 "저장 완료 시 즉시 반영" 뿐이다).
         // 다른 기기·다른 경로에서 바뀐 값을 따라잡으려고 같은 시점에 함께 보낸다.
+        .overlay(alignment: .bottom) { toast }
+        .sheet(isPresented: loginSheetBinding) {
+            LoginSheetView(
+                copy: .signInOrSignUp,
+                providers: [.kakao, .apple],
+                onSelect: { coordinator.profileMainStore().send(.selectLoginProvider($0)) },
+                onDismiss: { coordinator.profileMainStore().send(.dismissLoginSheet) }
+            )
+            .presentationDetents([.height(342)])
+            .presentationCornerRadius(20)
+        }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { refresh() }
         }
@@ -77,7 +92,42 @@ public struct ProfileTabView: View {
     /// `NavigationStack` 은 상위(`MainTabView`)의 `safeAreaInset` 탭바 인셋을 자기 콘텐츠에 전파하지
     /// 않고 기기 홈 인디케이터 인셋만 적용한다 — 탭바 높이만큼을 여기서 직접 되돌려 준다
     /// (``NotificationTabView.tabBarSpacer`` 와 같은 이유).
+    private var loginSheetBinding: Binding<Bool> {
+        let store = coordinator.profileMainStore()
+        return Binding(
+            get: { store.state.isLoginSheetPresented },
+            set: { if !$0 { store.send(.dismissLoginSheet) } }
+        )
+    }
+
+    @ViewBuilder
+    private var toast: some View {
+        let store = coordinator.profileMainStore()
+        if let kind = store.state.toast {
+            let toastID = store.state.toastID
+            MHSnackbar(title: kind.title, icon: .checkThick)
+                .padding(.horizontal, 20)
+                .padding(.bottom, MHTabBar.height + 20)
+                .allowsHitTesting(false)
+                .transition(.opacity)
+                .accessibilityIdentifier("ProfileMain.toast")
+                .task(id: toastID) {
+                    do { try await Task.sleep(for: .seconds(2)) } catch { return }
+                    store.send(.dismissToast(toastID))
+                }
+        }
+    }
+
     private var tabBarSpacer: some View {
         Color.clear.frame(height: MHTabBar.height)
+    }
+}
+
+private extension ProfileMainToast {
+    var title: String {
+        switch self {
+        case .signedIn: "로그인이 완료됐어요."
+        case .signedOut: "로그아웃됐어요."
+        }
     }
 }

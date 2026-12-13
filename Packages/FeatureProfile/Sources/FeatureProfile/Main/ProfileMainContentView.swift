@@ -16,6 +16,11 @@ struct ProfileMainContentView: View {
         ScrollView {
             VStack(spacing: 0) {
                 profileSummary
+                if !state.isSignedIn {
+                    loginBanner
+                        .padding(.horizontal, Metric.hPadding)
+                        .padding(.bottom, Metric.sectionGap)
+                }
                 // 섹션을 가르는 12pt 띠. 화면 폭을 꽉 채우므로 좌우 여백 바깥에 둔다.
                 Color.mhBackgroundNormalAlternative
                     .frame(height: Metric.bandHeight)
@@ -77,10 +82,45 @@ struct ProfileMainContentView: View {
         .accessibilityIdentifier("ProfileMain.editProfile")
     }
 
+    private var loginBanner: some View {
+        Button { send(.tapLoginBanner) } label: {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("로그인하고 기록을 안전하게 지켜요")
+                        .mhTypography(.body1NormalBold)
+                        .foregroundStyle(Color.mhLabelNormal)
+                    Text("기기를 바꿔도 내 방과 기록을 이어서 볼 수 있어요.")
+                        .mhTypography(.label1NormalMedium)
+                        .foregroundStyle(Color.mhLabelAlternative)
+                }
+                Spacer(minLength: 0)
+                Image(MHIcon.arrowRight)
+                    .resizable()
+                    .frame(width: 20, height: 20)
+                    .foregroundStyle(Color.mhLabelAlternative)
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.mhBackgroundNormalAlternative)
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("ProfileMain.loginBanner")
+    }
+
     // MARK: - 앱 설정 · 서비스 정보
 
     private var settings: some View {
         VStack(alignment: .leading, spacing: 0) {
+            if state.isSignedIn {
+                sectionTitle("계정")
+                linkRow("계정 정보", identifier: "ProfileMain.accountInfo") { send(.tapAccountInfo) }
+                    .padding(.top, Metric.titleToRowGap)
+                Color.mhLineNormalAlternative
+                    .frame(height: Metric.dividerHeight)
+                    .padding(.vertical, Metric.sectionGap)
+            }
             sectionTitle("앱 설정")
 
             VStack(spacing: Metric.rowGap) {
