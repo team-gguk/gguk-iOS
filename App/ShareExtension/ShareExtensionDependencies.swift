@@ -11,14 +11,30 @@ import ShareExtensionUI
 struct ShareExtensionDependencies {
     private let fetchRooms: FetchRoomsUseCase
     private let saveLink: SaveLinkToRoomsUseCase
-    private let authSession = ShareExtensionMockAuthSession()
+    private let fetchProfile: FetchProfileUseCase
+    private let signIn: SocialSignInUseCase
 
     init() {
-        // 인증 토큰은 클라이언트가 요청마다 붙인다. 익스텐션의 세션은 Keychain 공유로 본앱과
-        // 같은 것을 보므로(`FirebaseSession.configure`), 여기서는 본앱과 같은 provider 를 쓴다.
+        let tokenStore = KeychainAuthTokenStore(accessGroup: SharedKeychain.accessGroup)
+        let authClient = URLSessionHTTPClient(baseURL: APIEnvironment.baseURL)
+        let tokenRefresher = AuthTokenRefresher(store: tokenStore, refreshClient: authClient)
         let client = URLSessionHTTPClient(
             baseURL: APIEnvironment.baseURL,
-            tokenProvider: FirebaseAuthTokenProvider()
+            tokenProvider: LegacyFallbackAuthTokenProvider(primary: tokenRefresher, legacy: FirebaseLegacyTokenReader())
+        )
+        let profiles = ProfileRepositoryImpl(client: client)
+        let profileCache = InMemoryLastKnownProfileRepository()
+        self.fetchProfile = DefaultFetchProfileUseCase(repository: profiles, cache: profileCache)
+        self.signIn = DefaultSocialSignInUseCase(
+            credentials: UnavailableSocialCredentialRepository(),
+            session: AuthSessionRepositoryImpl(
+                client: authClient,
+                store: tokenStore,
+                tokenProvider: tokenRefresher,
+                legacyToken: { nil }
+            ),
+            profiles: profiles,
+            cache: profileCache
         )
         self.fetchRooms = DefaultFetchRoomsUseCase(repository: RoomRepositoryImpl(client: client))
         self.saveLink = DefaultSaveLinkToRoomsUseCase(repository: SaveLinkRepositoryImpl(client: client))
@@ -30,29 +46,14 @@ struct ShareExtensionDependencies {
             save: { url, roomIDs in try await saveLink.execute(url: url, roomIDs: roomIDs) },
             // 완료 스낵바를 읽을 시간. 이만큼 지나면 익스텐션이 스스로 닫힌다.
             holdCompletion: { try? await Task.sleep(for: .seconds(1.2)) },
-            fetchProfile: authSession,
-            signIn: authSession
+            fetchProfile: fetchProfile,
+            signIn: signIn
         )
     }
 }
 
-final class ShareExtensionMockAuthSession: @unchecked Sendable {
-    private let lock = NSLock()
-    private var provider: SocialProvider?
-}
-
-extension ShareExtensionMockAuthSession: FetchProfileUseCase {
-    func execute() async throws -> Profile {
-        let identities = lock.withLock { provider.map { [LinkedIdentity(provider: $0, linkedAt: Date())] } ?? [] }
-        return Profile(id: "", nickname: "", avatarColor: nil, createdAt: nil, identities: identities)
-    }
-}
-
-extension ShareExtensionMockAuthSession: SocialSignInUseCase {
-    func execute(provider: SocialProvider) async throws -> SocialSignInOutcome {
-        try? await Task.sleep(for: .milliseconds(300))
-        guard provider == .kakao else { throw DomainError.providerUnavailable }
-        lock.withLock { self.provider = provider }
-        return .newMember
+struct UnavailableSocialCredentialRepository: SocialCredentialRepository {
+    func credential(for provider: SocialProvider) async throws -> SocialCredential {
+        throw DomainError.providerUnavailable
     }
 }

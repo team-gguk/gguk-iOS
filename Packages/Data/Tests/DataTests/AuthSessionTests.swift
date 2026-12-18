@@ -115,6 +115,37 @@ struct AuthSessionRepositoryImplTests {
         #expect(store.load()?.accessToken == "g1")
     }
 
+    @Test("유효한 세션이 있으면 서버를 부르지 않고 복원한다")
+    func restore_withSession() async throws {
+        let (sut, client) = makeSUT(store: InMemoryAuthTokenStore(tokens: .fixture()), legacy: "firebase-id") { _ in AuthTokenPairDTO.fixture() }
+        #expect(try await sut.restoreSession())
+        #expect(await client.authorization(of: "api/v1/auth/guest").isEmpty)
+    }
+
+    @Test("세션도 레거시 토큰도 없으면 게스트를 만들지 않는다")
+    func restore_withoutAnything() async throws {
+        let (sut, client) = makeSUT(store: InMemoryAuthTokenStore()) { _ in AuthTokenPairDTO.fixture() }
+        #expect(try await !sut.restoreSession())
+        #expect(await client.authorization(of: "api/v1/auth/guest").isEmpty)
+    }
+
+    @Test("레거시 토큰만 있으면 게스트로 이관해 복원한다")
+    func restore_migratesLegacy() async throws {
+        let store = InMemoryAuthTokenStore()
+        let (sut, client) = makeSUT(store: store, legacy: "firebase-id") { _ in AuthTokenPairDTO.fixture(access: "g1") }
+        #expect(try await sut.restoreSession())
+        #expect(await client.authorization(of: "api/v1/auth/guest") == ["Bearer firebase-id"])
+        #expect(store.load()?.accessToken == "g1")
+    }
+
+    @Test("레거시 이관이 서버에서 거절되면 로그인 화면으로 보내도록 거짓을 돌려준다")
+    func restore_legacyRejected() async throws {
+        let store = InMemoryAuthTokenStore()
+        let (sut, _) = makeSUT(store: store, legacy: "firebase-id") { _ in throw NetworkError.server(statusCode: 501) }
+        #expect(try await !sut.restoreSession())
+        #expect(store.load() == nil)
+    }
+
     @Test("레거시 토큰이 없으면 Authorization 없이 보낸다")
     func startGuest_withoutLegacy() async throws {
         let (sut, client) = makeSUT(store: InMemoryAuthTokenStore()) { _ in AuthTokenPairDTO.fixture() }

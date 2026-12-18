@@ -38,10 +38,12 @@ enum InviteNotice: Equatable {
 @Observable
 @MainActor
 final class AppCoordinator {
-    let home: HomeCoordinator
-    let archive: ArchiveCoordinator
-    let notification: NotificationCoordinator
-    let profile: ProfileCoordinator
+    /// 탭 Coordinator 는 **세션마다** 새로 만든다(``sessionDidEnd()``) — 직전 계정의 화면 경로와
+    /// 상태를 다음 계정에 넘기지 않기 위해서다.
+    private(set) var home: HomeCoordinator
+    private(set) var archive: ArchiveCoordinator
+    private(set) var notification: NotificationCoordinator
+    private(set) var profile: ProfileCoordinator
 
     /// 지금 보고 있는 탭. **View 의 `@State` 가 아니라 여기 있다** — 알림에서 저장 탭으로 넘기는
     /// 것처럼 코드가 탭을 바꿔야 하는 경로가 있어서다(딥링크·푸시도 같은 자리를 쓰게 된다).
@@ -109,18 +111,43 @@ final class AppCoordinator {
         self.profile = ProfileCoordinator(deps: deps)
         self.launch = AppLaunchStore(
             AppLaunchState(),
-            reduce: appLaunchReducer(ensureSession: deps.ensureSession, fetchProfile: deps.fetchProfile)
+            reduce: appLaunchReducer(restoreSession: deps.restoreSession, fetchProfile: deps.fetchProfile)
         )
         // navigation 채널이 없는 flow 라(Nav == Never) observeNavigation 을 붙이지 않는다.
 
-        // 알림 탭이 탭 밖으로 내보내는 이동을 여기서 받는다. 자식이 부모를 알지 못하게
-        // 콜백으로만 잇는다(retain cycle 방지: weak).
+        connectNotificationTab()
+        deps.sessionEvents.onEnded = { [weak self] in self?.sessionDidEnd() }
+    }
+
+    /// 알림 탭이 탭 밖으로 내보내는 이동을 여기서 받는다. 자식이 부모를 알지 못하게
+    /// 콜백으로만 잇는다(retain cycle 방지: weak). 탭을 새로 만들 때마다 다시 잇는다.
+    private func connectNotificationTab() {
         notification.onCrossTab = { [weak self] destination in
             switch destination {
             case .place(let pin, let room): self?.open(.place(pin: pin, room: room))
             case .room(let room): self?.open(.room(room))
             }
         }
+    }
+
+    /// 메인에서 쓰던 세션이 끝났다(로그아웃·탈퇴·토큰 갱신 최종 실패). 로그인 화면으로 되돌린다.
+    ///
+    /// `.onboarding` 으로 넘어가면 `RootView` 가 `MainTabView` 를 트리에서 빼므로 탭 화면의
+    /// `@State` Store 도 함께 버려진다. Coordinator 만 여기서 새로 만들면 다음 계정은 빈 상태로 시작한다.
+    /// 확인된 초대(`pendingInvite`)는 남긴다 — 다시 로그인하면 온보딩이 이어서 합류한다.
+    private func sessionDidEnd() {
+        guard launch.state.phase == .main else { return }
+        inviteJoinGate = nil
+        pendingPush = nil
+        isResolvingPush = false
+        selectedTabID = MainTab.home.rawValue
+        home = HomeCoordinator(deps: deps)
+        archive = ArchiveCoordinator(deps: deps)
+        notification = NotificationCoordinator(deps: deps)
+        profile = ProfileCoordinator(deps: deps)
+        connectNotificationTab()
+        Log.info("세션이 끝나 로그인 화면으로 돌아간다")
+        launch.send(.sessionEnded)
     }
 
     /// 탭 밖에서 들어오는 이동의 **유일한 진입점**. 알림이 첫 소비자이고, 딥링크·푸시가 붙을 때도
