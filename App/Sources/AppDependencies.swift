@@ -76,6 +76,8 @@ struct AppDependencies: MemberDeps, HomeDeps, ArchiveDeps, NotificationDeps, Lau
     /// 푸시 토큰을 서버와 맞추는 일. 화면이 아니라 **앱 수명**에 묶여 있어 deps 프로토콜이 아니라
     /// `AppCoordinator` 가 직접 받아 든다(`launch` 와 같은 성격).
     let pushTokenSync: PushTokenSync
+    /// 세션 종료 신호. `AppCoordinator` 가 받아 로그인 화면으로 되돌린다.
+    let sessionEvents: SessionEvents
     /// 실 API 를 태우는 클라이언트. Repository 구현에 그대로 넘긴다
     /// (절차: Packages/Networking/Docs/AddingAPI.md).
     let httpClient: HTTPClient
@@ -90,9 +92,16 @@ struct AppDependencies: MemberDeps, HomeDeps, ArchiveDeps, NotificationDeps, Lau
         let authClient = URLSessionHTTPClient(baseURL: APIEnvironment.baseURL)
         let tokenRefresher = AuthTokenRefresher(store: tokenStore, refreshClient: authClient)
         let legacyTokens = FirebaseLegacyTokenReader()
+        let sessionEvents = SessionEvents()
+        self.sessionEvents = sessionEvents
         self.httpClient = URLSessionHTTPClient(
             baseURL: APIEnvironment.baseURL,
-            tokenProvider: LegacyFallbackAuthTokenProvider(primary: tokenRefresher, legacy: legacyTokens)
+            tokenProvider: LegacyFallbackAuthTokenProvider(
+                primary: tokenRefresher,
+                legacy: legacyTokens,
+                store: tokenStore,
+                events: sessionEvents
+            )
         )
         let authSessionRepository = LegacyMigratingAuthSessionRepository(
             base: AuthSessionRepositoryImpl(
@@ -101,7 +110,8 @@ struct AppDependencies: MemberDeps, HomeDeps, ArchiveDeps, NotificationDeps, Lau
                 tokenProvider: tokenRefresher,
                 legacyToken: { await legacyTokens.currentIDToken() }
             ),
-            legacy: legacyTokens
+            legacy: legacyTokens,
+            events: sessionEvents
         )
 
         // 백엔드 미연결 단계 — 시범용 Stub UseCase 를 주입한다.
