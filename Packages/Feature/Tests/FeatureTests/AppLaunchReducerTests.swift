@@ -258,6 +258,33 @@ struct AppLaunchReducerTests {
         store.finish()   // 미처리 effect 가 있으면 여기서 실패한다
     }
 
+    @Test("L1 — 메인에서 세션이 끝나면 로그인 화면(온보딩)으로 돌아간다")
+    func sessionEnded_fromMain_goesToOnboarding() async {
+        let store = makeStore(state: AppLaunchState(phase: .main))
+
+        await store.send(.sessionEnded) { $0.phase = .onboarding }
+
+        store.finish()
+    }
+
+    @Test("L1 — 스플래시에서는 세션 종료를 무시한다(재시도가 같은 결론에 닿는다)")
+    func sessionEnded_whileLoading_isIgnored() async {
+        let store = makeStore(state: AppLaunchState(phase: .loading))
+
+        await store.send(.sessionEnded)
+
+        store.finish()
+    }
+
+    @Test("L1 — 온보딩에서는 세션 종료를 무시한다(이미 로그인 화면이다)")
+    func sessionEnded_whileOnboarding_isIgnored() async {
+        let store = makeStore(state: AppLaunchState(phase: .onboarding))
+
+        await store.send(.sessionEnded)
+
+        store.finish()
+    }
+
     // 재설치 재현: 익명 세션은 Keychain 에 남아 같은 uid 로 돌아오고 로컬 플래그만 사라진다.
     // 판단을 서버에 물으므로 이 경우가 메인으로 간다(전에는 온보딩에 갇혔다).
     @Test("L2 — 재설치해도 서버에 회원이 있으면 곧장 메인이다")

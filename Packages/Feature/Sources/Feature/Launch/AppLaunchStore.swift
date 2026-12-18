@@ -85,6 +85,8 @@ public enum AppLaunchAction: Equatable {
     case sessionFailed(AppLaunchState.Notice)   // Response Action (실패)
     case retryNow                               // 백오프 뒤 자동 재시도
     case onboardingFinished
+    /// 메인에서 쓰던 세션이 끝났다(로그아웃·탈퇴·갱신 최종 실패). 로그인 화면으로 되돌린다.
+    case sessionEnded
 }
 
 /// 화면 전환이 `phase` 로 표현되므로 이 flow 에는 navigation 채널이 없다.
@@ -146,6 +148,16 @@ public func appLaunchReducer(
         // 다음 실행은 그걸 `GET /me` 로 다시 확인한다.
         case .onboardingFinished:
             state.phase = .main
+            return .none
+
+        // 위키 「계정 이전과 중복 장소 처리」(2026-12-15) — 세션을 최종적으로 잃으면 로그인 또는
+        // 둘러보기를 다시 고르게 한다. 메인에서만 받는다: 스플래시는 재시도가 같은 결론(온보딩)에
+        // 닿고, 온보딩은 이미 그 화면이다.
+        case .sessionEnded:
+            guard state.phase == .main else { return .none }
+            state.phase = .onboarding
+            state.isSlow = false
+            state.notice = nil
             return .none
         }
     }
