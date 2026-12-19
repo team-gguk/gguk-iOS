@@ -114,8 +114,12 @@ public final class OnboardingCoordinator: Coordinator {
 
     func handle(_ nav: ProfileSetupNav) {
         switch nav {
+        // 둘러보기는 초대 링크로 들어왔어도 프로필 저장 뒤 바로 끝낸다 — 공동방 생성·튜토리얼을
+        // 모두 건너뛴다(위키 2026-12-15 「둘러보기와 가입 경로」).
+        case .didSave where isBrowsingAsGuest:
+            finishOnboarding()
         case .didSave:
-            push(inviteCode == nil && !isBrowsingAsGuest ? .createRoom : .tutorial)
+            push(inviteCode == nil ? .createRoom : .tutorial)
         }
     }
 
@@ -149,10 +153,12 @@ public final class OnboardingCoordinator: Coordinator {
     }
 
     private func finishOnboarding() {
-        if let inviteCode {
-            finish(.completedWithInvite(code: inviteCode))
-        } else if isBrowsingAsGuest {
+        // 둘러보기를 초대보다 먼저 본다 — 초대받은 비회원이 "계속 둘러보기"를 골랐다면
+        // 초대 합류(로그인 요구)로 이어가지 않는다.
+        if isBrowsingAsGuest {
             finish(.browsedAsGuest)
+        } else if let inviteCode {
+            finish(.completedWithInvite(code: inviteCode))
         } else {
             finish(.completed)
         }
