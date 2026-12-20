@@ -50,6 +50,8 @@ struct AccountRepositoryImplTests {
         (NetworkError.unauthorized(code: nil, message: nil), DomainError.unauthorized),
         (NetworkError.transport(reason: .notConnected), DomainError.networkUnavailable),
         (NetworkError.badRequest(code: "VALIDATION_ERROR", message: ""), DomainError.unknown),
+        (NetworkError.forbidden(code: "GGUK_SESSION_REQUIRED", message: ""), DomainError.sessionExpired),
+        (NetworkError.forbidden(code: "SOCIAL_LOGIN_REQUIRED", message: ""), DomainError.unknown),
         (NetworkError.notFound(code: "IDENTITY_NOT_FOUND", message: ""), DomainError.unknown),
         (NetworkError.server(statusCode: 500), DomainError.unknown),
     ])
@@ -65,6 +67,34 @@ struct AccountRepositoryImplTests {
         let client = AccountStubClient(result: .failure(NetworkError.conflict(code: "LAST_IDENTITY", message: "")))
         await #expect(throws: DomainError.lastIdentity) {
             try await AccountRepositoryImpl(client: client).unlink(.kakao)
+        }
+    }
+
+    @Test("꾹 세션이 없으면 해제·탈퇴도 sessionExpired 로 온다")
+    func unlinkAndWithdraw_sessionRequired() async {
+        let client = AccountStubClient(result: .failure(NetworkError.forbidden(code: "GGUK_SESSION_REQUIRED", message: "")))
+        await #expect(throws: DomainError.sessionExpired) {
+            try await AccountRepositoryImpl(client: client).unlink(.kakao)
+        }
+        await #expect(throws: DomainError.sessionExpired) {
+            try await AccountRepositoryImpl(client: client).withdraw()
+        }
+    }
+
+    @Test("이미 끊긴 수단 해제(IDENTITY_NOT_FOUND)는 성공으로 본다")
+    func unlink_identityNotFound_succeeds() async throws {
+        let client = AccountStubClient(result: .failure(NetworkError.notFound(code: "IDENTITY_NOT_FOUND", message: "")))
+
+        try await AccountRepositoryImpl(client: client).unlink(.apple)
+
+        #expect(await client.lastPath == "api/v1/users/me/identities/apple")
+    }
+
+    @Test("해제 중 다른 404 는 여전히 unknown")
+    func unlink_otherNotFound_isUnknown() async {
+        let client = AccountStubClient(result: .failure(NetworkError.notFound(code: "NOT_FOUND", message: "")))
+        await #expect(throws: DomainError.unknown) {
+            try await AccountRepositoryImpl(client: client).unlink(.apple)
         }
     }
 
