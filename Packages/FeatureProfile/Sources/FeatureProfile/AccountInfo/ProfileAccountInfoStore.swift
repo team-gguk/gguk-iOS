@@ -30,8 +30,10 @@ public struct ProfileAccountInfoState: Equatable {
         account.linkedProviders.contains(provider)
     }
 
+    /// iOS 에서 쓸 수 있는(loginMethods) 연결 수단이 해제 후에도 하나 남아야 한다.
+    /// Google 처럼 iOS 가 제공하지 않는 수단만 남으면 이 기기에서 다시 로그인할 길이 없다.
     public func canUnlink(_ provider: SocialProvider) -> Bool {
-        isLinked(provider) && account.linkedProviders.count > 1
+        isLinked(provider) && loginMethods.filter(isLinked).count >= 2
     }
 }
 
