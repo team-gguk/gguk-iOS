@@ -114,12 +114,10 @@ public final class OnboardingCoordinator: Coordinator {
 
     func handle(_ nav: ProfileSetupNav) {
         switch nav {
-        // 둘러보기는 초대 링크로 들어왔어도 프로필 저장 뒤 바로 끝낸다 — 공동방 생성·튜토리얼을
-        // 모두 건너뛴다(위키 2026-12-15 「둘러보기와 가입 경로」).
-        case .didSave where isBrowsingAsGuest:
-            finishOnboarding()
+        // 공동방 생성은 일반 가입만 거친다. 둘러보기(초대에서 계속 둘러보기 포함)와 초대 가입은
+        // 공유 튜토리얼로 간다(위키 2026-12-18 「둘러보기와 초대 진입의 공유 튜토리얼」).
         case .didSave:
-            push(inviteCode == nil ? .createRoom : .tutorial)
+            push(inviteCode == nil && !isBrowsingAsGuest ? .createRoom : .tutorial)
         }
     }
 
