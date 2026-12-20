@@ -173,6 +173,73 @@ struct AuthSessionRepositoryImplTests {
         #expect(await client.bodies(of: "api/v1/auth/login") == [#"{"idToken":"k","provider":"kakao"}"#])
     }
 
+    @Test("비회원 토큰 갱신이 일시 장애로 실패하면 로그인을 보내지 않고 기존 세션을 지킨다")
+    func signIn_refreshTransientFailure_abortsAndKeepsGuest() async {
+        let store = InMemoryAuthTokenStore(tokens: .fixture(access: "guest-access", accessIn: -10))
+        let (sut, client) = makeSUT(store: store) { path in
+            if path.contains("refresh") { throw NetworkError.server(statusCode: 500) }
+            return AuthTokenPairDTO.fixture(access: "member")
+        }
+
+        await #expect(throws: DomainError.networkUnavailable) {
+            try await sut.signIn(with: .kakao(idToken: "k"))
+        }
+        #expect(await client.authorization(of: "api/v1/auth/login").isEmpty)
+        #expect(store.load()?.accessToken == "guest-access")
+    }
+
+    @Test("갱신이 최종 실패해 세션이 끝났으면 넘길 것이 없어 Bearer 없이 로그인한다")
+    func signIn_refreshInvalid_proceedsWithoutBearer() async throws {
+        let store = InMemoryAuthTokenStore(tokens: .fixture(accessIn: -10))
+        let (sut, client) = makeSUT(store: store) { path in
+            if path.contains("refresh") { throw NetworkError.unauthorized(code: "INVALID_REFRESH_TOKEN", message: "") }
+            return AuthTokenPairDTO.fixture(access: "member")
+        }
+
+        try await sut.signIn(with: .kakao(idToken: "k"))
+
+        #expect(await client.authorization(of: "api/v1/auth/login") == [nil])
+        #expect(store.load()?.accessToken == "member")
+    }
+
+    @Test("Firebase 세션만 있으면 게스트로 이관한 뒤 그 토큰을 Bearer 로 싣는다")
+    func signIn_legacyOnly_migratesThenCarriesBearer() async throws {
+        let store = InMemoryAuthTokenStore()
+        let (sut, client) = makeSUT(store: store, legacy: "firebase-id") { path in
+            path.contains("guest") ? AuthTokenPairDTO.fixture(access: "g1") : AuthTokenPairDTO.fixture(access: "member")
+        }
+
+        try await sut.signIn(with: .kakao(idToken: "k"))
+
+        #expect(await client.authorization(of: "api/v1/auth/guest") == ["Bearer firebase-id"])
+        #expect(await client.authorization(of: "api/v1/auth/login") == ["Bearer g1"])
+        #expect(store.load()?.accessToken == "member")
+    }
+
+    @Test("Firebase 이관이 통신 장애로 실패하면 로그인을 보내지 않는다")
+    func signIn_legacyMigrationOffline_aborts() async {
+        let (sut, client) = makeSUT(store: InMemoryAuthTokenStore(), legacy: "firebase-id") { _ in
+            throw NetworkError.transport(reason: .notConnected)
+        }
+
+        await #expect(throws: DomainError.networkUnavailable) {
+            try await sut.signIn(with: .kakao(idToken: "k"))
+        }
+        #expect(await client.authorization(of: "api/v1/auth/login").isEmpty)
+    }
+
+    @Test("서버가 Firebase 이관을 거절하면 넘길 것이 없어 Bearer 없이 로그인한다")
+    func signIn_legacyRejected_proceedsWithoutBearer() async throws {
+        let (sut, client) = makeSUT(store: InMemoryAuthTokenStore(), legacy: "firebase-id") { path in
+            if path.contains("guest") { throw NetworkError.unauthorized(code: "UNAUTHORIZED", message: "") }
+            return AuthTokenPairDTO.fixture(access: "member")
+        }
+
+        try await sut.signIn(with: .kakao(idToken: "k"))
+
+        #expect(await client.authorization(of: "api/v1/auth/login") == [nil])
+    }
+
     @Test("서버 오류 코드를 도메인 오류로 번역한다", arguments: [
         (NetworkError.unauthorized(code: "INVALID_SOCIAL_TOKEN", message: ""), DomainError.invalidSocialToken),
         (NetworkError.client(statusCode: 502, code: "PROVIDER_UNAVAILABLE", message: ""), DomainError.providerUnavailable),

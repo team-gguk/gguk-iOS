@@ -48,8 +48,24 @@ public struct AuthSessionRepositoryImpl: AuthSessionRepository {
     }
 
     public func signIn(with credential: SocialCredential) async throws {
-        let current = store.load() == nil ? nil : await tokenProvider.token()
+        let current = try await bearerToCarryOver()
         try await issue(AuthAPI.login(SocialCredentialRequestDTO(credential), bearer: current))
+    }
+
+    /// 지금 쓰던 계정(비회원)의 데이터를 로그인할 계정으로 넘기기 위해 login 에 실을 Bearer.
+    ///
+    /// 서버는 login 에 실린 Bearer 로만 이전 계정을 알아본다 — 빠지면 데이터를 옮기지 않고 새 로그인으로
+    /// 처리하고, 이어서 `issue` 가 저장소의 이전 토큰을 덮어써 되찾을 길도 없어진다. 그래서
+    /// - Firebase 세션만 있으면 먼저 꾹 게스트로 이관해 토큰을 얻는다(서버가 이관을 거절하면 넘길 것이 없다).
+    /// - 세션은 있는데 토큰을 못 얻었고 저장소가 그대로면 일시 장애다 — 로그인을 멈추고 재시도하게 한다.
+    /// - 저장소가 비었으면 갱신이 최종 실패한 것(`AuthTokenRefresher`)이라 넘길 세션이 없다.
+    private func bearerToCarryOver() async throws -> String? {
+        if store.load() == nil {
+            guard try await restoreSession() else { return nil }
+        }
+        if let token = await tokenProvider.token() { return token }
+        guard store.load() == nil else { throw DomainError.networkUnavailable }
+        return nil
     }
 
     public func signOut() async throws {
