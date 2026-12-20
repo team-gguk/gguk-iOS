@@ -117,6 +117,7 @@ final class AppCoordinator {
 
         connectNotificationTab()
         deps.sessionEvents.onEnded = { [weak self] in self?.sessionDidEnd() }
+        deps.sessionEvents.isInMain = { [weak self] in self?.launch.state.phase == .main }
     }
 
     /// 알림 탭이 탭 밖으로 내보내는 이동을 여기서 받는다. 자식이 부모를 알지 못하게

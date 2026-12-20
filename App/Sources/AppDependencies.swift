@@ -198,13 +198,18 @@ struct AppDependencies: MemberDeps, HomeDeps, ArchiveDeps, NotificationDeps, Lau
         let accounts = AccountRepositoryImpl(client: httpClient)
         let credentials = SocialCredentialRepositoryImpl()
         self.lastKnownProfile = DefaultLastKnownProfileUseCase(cache: profileCache)
-        self.signIn = DefaultSocialSignInUseCase(
-            credentials: credentials,
-            session: authSessionRepository,
-            profiles: profiles,
-            cache: profileCache
+        let signOut = DefaultSignOutUseCase(session: authSessionRepository)
+        self.signIn = InAppSignInGuard(
+            base: DefaultSocialSignInUseCase(
+                credentials: credentials,
+                session: authSessionRepository,
+                profiles: profiles,
+                cache: profileCache
+            ),
+            signOut: signOut,
+            events: sessionEvents
         )
-        self.signOut = DefaultSignOutUseCase(session: authSessionRepository)
+        self.signOut = signOut
         self.withdraw = DefaultWithdrawUseCase(accounts: accounts, session: authSessionRepository)
         self.linkIdentity = DefaultLinkIdentityUseCase(
             credentials: credentials,
