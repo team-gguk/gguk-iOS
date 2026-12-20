@@ -42,6 +42,33 @@ final class SessionEvents {
     nonisolated func postEnded() {
         Task { @MainActor in self.onEnded?() }
     }
+
+    /// 앱이 메인(탭)에 있는가. 온보딩 밖에서 로그인했는지 가리는 데 쓴다(``InAppSignInGuard``).
+    var isInMain: () -> Bool = { false }
+
+    func inMain() -> Bool { isInMain() }
+}
+
+/// 메인에서 로그인했는데 프로필 없는 새 계정이 됐으면, 그 계정을 버리고 로그인 화면으로 보낸다.
+///
+/// 앱 안 로그인은 쓰던 세션을 넘겨 그 계정을 회원으로 만들므로(`AuthSessionRepositoryImpl.signIn`)
+/// 프로필이 그대로 있다. 새 계정이 나왔다는 건 넘길 세션이 이미 없었다는 뜻이고, 프로필이 없어
+/// 메인에서는 어떤 요청도 통하지 않는다. 위키 2026-12-19 「비회원 기록 이전과 계정 전환」:
+/// "세션을 더는 갱신할 수 없음 → 이전 기록은 숨기고 로그인과 둘러보기를 다시 보여 준다."
+///
+/// 온보딩의 로그인은 새 계정이면 프로필 설정으로 가는 게 정상이라 그대로 통과시킨다.
+struct InAppSignInGuard: SocialSignInUseCase {
+    let base: SocialSignInUseCase
+    let signOut: SignOutUseCase
+    let events: SessionEvents
+
+    func execute(provider: SocialProvider) async throws -> SocialSignInOutcome {
+        let outcome = try await base.execute(provider: provider)
+        guard outcome == .newMember, await events.inMain() else { return outcome }
+        // 로그아웃이 토큰을 지우고 세션 종료를 알린다(`LegacyMigratingAuthSessionRepository.signOut`).
+        try? await signOut.execute()
+        throw DomainError.sessionExpired
+    }
 }
 
 struct LegacyFallbackAuthTokenProvider: AuthTokenProvider {
