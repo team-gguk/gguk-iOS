@@ -82,31 +82,25 @@ struct ProfileMainContentView: View {
         .accessibilityIdentifier("ProfileMain.editProfile")
     }
 
+    // Figma `Account Card / 비회원 (NEW)` — 오른쪽 "로그인" 버튼이 로그인 진입점이다.
     private var loginBanner: some View {
-        Button { send(.tapLoginBanner) } label: {
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("로그인하고 기록을 안전하게 지켜요")
-                        .mhTypography(.body1NormalBold)
-                        .foregroundStyle(Color.mhLabelNormal)
-                    Text("기기를 바꿔도 내 방과 기록을 이어서 볼 수 있어요.")
-                        .mhTypography(.label1NormalMedium)
-                        .foregroundStyle(Color.mhLabelAlternative)
-                }
-                Spacer(minLength: 0)
-                Image(MHIcon.arrowRight)
-                    .resizable()
-                    .frame(width: 20, height: 20)
-                    .foregroundStyle(Color.mhLabelAlternative)
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("로그인하면 장소가 사라지지 않아요")
+                    .mhTypography(.label1NormalBold)
+                    .foregroundStyle(Color.mhLabelNormal)
+                Text("앱을 지우거나 기기를 바꿔도 그대로예요")
+                    .mhTypography(.caption1Medium)
+                    .foregroundStyle(Color.mhLabelNeutral)
             }
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.mhBackgroundNormalAlternative)
-            .clipShape(RoundedRectangle(cornerRadius: 12))
-            .contentShape(Rectangle())
+            Spacer(minLength: 0)
+            MHButton("로그인", size: .small) { send(.tapLoginBanner) }
+                .accessibilityIdentifier("ProfileMain.loginBanner")
         }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("ProfileMain.loginBanner")
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.mhBackgroundNormalAlternative)
+        .clipShape(RoundedRectangle(cornerRadius: 12))
     }
 
     // MARK: - 앱 설정 · 서비스 정보
