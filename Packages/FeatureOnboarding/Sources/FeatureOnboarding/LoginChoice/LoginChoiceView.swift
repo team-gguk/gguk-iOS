@@ -20,10 +20,8 @@ public struct LoginChoiceView: View {
                 .navigationDestination(for: OnboardingRoute.self) { route in
                     switch route {
                     case .profileSetup:
-                        ProfileSetupScreen(
-                            makeStore: coordinator.makeProfileSetupStore,
-                            onBack: { [weak coordinator] in coordinator?.pop() }
-                        )
+                        // 뒤로가기를 두지 않는다 — 프로필 설정은 필수이고 뒤로 갈 수 없다(위키 2026-12-18).
+                        ProfileSetupScreen(makeStore: coordinator.makeProfileSetupStore)
                     case .createRoom:
                         RoomFormView(makeStore: coordinator.makeRoomFormStore, showsBack: false)
                     case .inviteFriends:
