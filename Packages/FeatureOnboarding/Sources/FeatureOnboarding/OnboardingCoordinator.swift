@@ -114,6 +114,8 @@ public final class OnboardingCoordinator: Coordinator {
 
     func handle(_ nav: ProfileSetupNav) {
         switch nav {
+        // 공동방 생성은 일반 가입만 거친다. 둘러보기(초대에서 계속 둘러보기 포함)와 초대 가입은
+        // 공유 튜토리얼로 간다(위키 2026-12-18 「둘러보기와 초대 진입의 공유 튜토리얼」).
         case .didSave:
             push(inviteCode == nil && !isBrowsingAsGuest ? .createRoom : .tutorial)
         }
@@ -149,10 +151,12 @@ public final class OnboardingCoordinator: Coordinator {
     }
 
     private func finishOnboarding() {
-        if let inviteCode {
-            finish(.completedWithInvite(code: inviteCode))
-        } else if isBrowsingAsGuest {
+        // 둘러보기를 초대보다 먼저 본다 — 초대받은 비회원이 "계속 둘러보기"를 골랐다면
+        // 초대 합류(로그인 요구)로 이어가지 않는다.
+        if isBrowsingAsGuest {
             finish(.browsedAsGuest)
+        } else if let inviteCode {
+            finish(.completedWithInvite(code: inviteCode))
         } else {
             finish(.completed)
         }

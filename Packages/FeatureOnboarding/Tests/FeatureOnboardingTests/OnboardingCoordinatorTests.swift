@@ -291,7 +291,7 @@ struct OnboardingLoginChoiceRoutingTests {
         #expect(coord.path == [.profileSetup, .createRoom])
     }
 
-    @Test("비회원 둘러보기는 프로필 설정 뒤 공동방 생성을 건너뛰고 튜토리얼로 간다")
+    @Test("비회원 둘러보기는 프로필 설정 뒤 공동방 생성을 건너뛰고 튜토리얼을 거쳐 끝낸다")
     func guest_skipsSharedRoomCreation() {
         let coord = OnboardingCoordinator(deps: StubOnboardingDeps())
         var captured: OnboardingResult?
@@ -317,6 +317,20 @@ struct OnboardingLoginChoiceRoutingTests {
         coord.handle(ProfileSetupNav.didSave)
         coord.handle(TutorialNav.didSkip)
 
+        #expect(captured == .browsedAsGuest)
+    }
+
+    @Test("초대로 들어온 비회원이 계속 둘러보기를 고르면 초대 합류 없이 둘러보기로 끝낸다")
+    func invitedGuest_browse_finishesAsGuest() {
+        let coord = OnboardingCoordinator(deps: StubOnboardingDeps(), inviteCode: "AB12")
+        var captured: OnboardingResult?
+        coord.finish.bind { captured = $0 }
+
+        coord.handle(LoginChoiceNav.didChooseBrowse)
+        coord.handle(ProfileSetupNav.didSave)
+        #expect(coord.path == [.profileSetup, .tutorial])
+
+        coord.handle(TutorialNav.didFinish)
         #expect(captured == .browsedAsGuest)
     }
 
