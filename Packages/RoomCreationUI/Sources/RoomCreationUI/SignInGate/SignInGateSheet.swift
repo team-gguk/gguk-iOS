@@ -84,7 +84,5 @@ public struct SignInGateSheetContent: View {
             }
         }
         .animation(.easeInOut(duration: 0.2), value: isFailureVisible)
-        .presentationDetents([.height(342)])
-        .presentationCornerRadius(20)
     }
 }

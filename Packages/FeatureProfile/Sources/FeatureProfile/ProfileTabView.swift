@@ -56,8 +56,6 @@ public struct ProfileTabView: View {
                 onSelect: { coordinator.profileMainStore().send(.selectLoginProvider(SocialProvider($0))) },
                 onDismiss: { coordinator.profileMainStore().send(.dismissLoginSheet) }
             )
-            .presentationDetents([.height(342)])
-            .presentationCornerRadius(20)
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { refresh() }

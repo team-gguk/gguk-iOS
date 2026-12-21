@@ -95,8 +95,6 @@ public struct SaveLinkView: View {
                     onSelect: { store.send(.selectLoginProvider(SocialProvider($0))) },
                     onDismiss: { store.send(.dismissLoginSheet) }
                 )
-                .presentationDetents([.height(342)])
-                .presentationCornerRadius(20)
             }
         }
     }
