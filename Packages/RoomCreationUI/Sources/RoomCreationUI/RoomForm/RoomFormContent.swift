@@ -1,6 +1,5 @@
 import DesignSystem
 import Domain
-import LoginSheetUI
 import SwiftUI
 
 // MARK: - 모드별 문구
@@ -78,39 +77,6 @@ struct RoomFormContent: View {
         .mhFormKeyboardDismissal()
         .mhDialog(item: state.dialog) { confirmDialog($0) }
         .overlay(alignment: .bottom) { saveErrorSnackbar }
-        .overlay(alignment: .bottom) { signInNoticeSnackbar }
-        .sheet(isPresented: loginSheetBinding) {
-            LoginSheetView(
-                copy: .sharedRoomGate,
-                providers: [.kakao, .apple],
-                onSelect: { send(.selectLoginProvider(SocialProvider($0))) },
-                onDismiss: { send(.dismissLoginSheet) }
-            )
-            .presentationDetents([.height(342)])
-            .presentationCornerRadius(20)
-        }
-    }
-
-    private var loginSheetBinding: Binding<Bool> {
-        Binding(
-            get: { state.isLoginSheetPresented },
-            set: { if !$0 { send(.dismissLoginSheet) } }
-        )
-    }
-
-    @ViewBuilder private var signInNoticeSnackbar: some View {
-        if state.isSignInNoticePresented {
-            MHSnackbar(title: "로그인이 완료되지 않았어요. 다시 시도해 주세요.")
-                .padding(.horizontal, 20)
-                .padding(.bottom, 100)
-                .allowsHitTesting(false)
-                .transition(.opacity)
-                .accessibilityIdentifier("RoomForm.signInNotice")
-                .task {
-                    do { try await Task.sleep(for: .seconds(3)) } catch { return }
-                    send(.dismissSignInNotice)
-                }
-        }
     }
 
     // MARK: 하단 액션 영역

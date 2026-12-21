@@ -1,6 +1,3 @@
-import DesignSystem
-import Domain
-import LoginSheetUI
 import SwiftUI
 
 public extension View {
@@ -9,14 +6,14 @@ public extension View {
             get: { store?.state.isLoginSheetPresented ?? false },
             set: { if !$0 { store?.send(.dismissLoginSheet) } }
         )) {
-            LoginSheetView(
+            SignInGateSheetContent(
                 copy: .inviteJoinGate,
-                providers: [.kakao, .apple],
-                onSelect: { store?.send(.selectLoginProvider(SocialProvider($0))) },
-                onDismiss: { store?.send(.dismissLoginSheet) }
+                isSigningIn: store?.state.isSigningIn ?? false,
+                isFailureVisible: store?.state.notice == .signInFailed,
+                onSelect: { store?.send(.selectLoginProvider($0)) },
+                onDismiss: { store?.send(.dismissLoginSheet) },
+                onFailureExpired: { store?.send(.dismissNotice) }
             )
-            .presentationDetents([.height(342)])
-            .presentationCornerRadius(20)
         }
     }
 }

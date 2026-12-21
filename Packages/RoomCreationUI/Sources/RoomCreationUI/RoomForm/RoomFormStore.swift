@@ -20,7 +20,7 @@ public enum RoomFormMode: Equatable, Sendable {
 /// > 모드마다 자기 UseCase 만 든다 — 둘을 평평하게 받으면 `.create` 인데 `update` 가 주입된 조합이
 /// > 그냥 컴파일된다.
 public enum RoomFormDeps: Sendable {
-    case create(create: CreateRoomUseCase, signInGate: RoomFormSignInGate? = nil)
+    case create(create: CreateRoomUseCase)
     /// 편집 — 호출부가 이미 들고 있는 방을 통째로 받는다(수정 대상 id + 폼 초기값).
     case edit(room: Room, update: UpdateRoomUseCase)
 
@@ -28,13 +28,6 @@ public enum RoomFormDeps: Sendable {
         switch self {
         case .create: .create
         case .edit: .edit
-        }
-    }
-
-    var signInGate: RoomFormSignInGate? {
-        switch self {
-        case .create(_, let gate): gate
-        case .edit: nil
         }
     }
 }
@@ -59,8 +52,6 @@ public struct RoomFormState: Equatable {
     public var isSaving: Bool
     /// 저장 실패. 화면이 잠깐 안내를 띄웠다 거둔다.
     public var saveError: DomainError?
-    public var isLoginSheetPresented: Bool
-    public var isSignInNoticePresented: Bool
 
     /// 편집으로 열 때는 기존 방 값을 그대로 넣어 연다 — ``makeRoomFormStore(_:handle:)`` 가 채운다.
     public init(
@@ -75,8 +66,6 @@ public struct RoomFormState: Equatable {
         self.selectedColorIndex = selectedColorIndex
         self.isSaving = false
         self.saveError = nil
-        self.isLoginSheetPresented = false
-        self.isSignInNoticePresented = false
     }
 
     /// 방 이름을 에러로 그릴지 — **입력 중 기준이라 자모를 봐준다.**
@@ -173,11 +162,6 @@ public enum RoomFormAction: Equatable {
     case saveFailed(DomainError)
     /// 실패 안내를 닫는다 — 화면이 잠깐 띄웠다 스스로 거둔다.
     case dismissSaveError
-    case signInChecked(isSignedIn: Bool)
-    case selectLoginProvider(SocialProvider)
-    case dismissLoginSheet
-    case signInFinished(RoomFormSignInResult)
-    case dismissSignInNotice
 }
 
 /// 목적지가 아니라 **일어난 일**로 이름 붙인다 — 이 화면은 온보딩과 방리스트가 함께 쓰는데
@@ -261,42 +245,7 @@ public func roomFormReducer(
             // (.tapSkip 은 건너뛰기라 조건 없이 통과한다)
             guard state.isSubmitEnabled else { return .none }
             if state.mode == .edit { return save(&state, deps) }
-            if let gate = deps.signInGate {
-                return .run { send in
-                    send(.signInChecked(isSignedIn: await gate.isSignedIn()))
-                }
-            }
             state.dialog = .saveConfirm
-            return .none
-        case .signInChecked(let isSignedIn):
-            if isSignedIn {
-                state.dialog = .saveConfirm
-            } else {
-                state.isSignInNoticePresented = false
-                state.isLoginSheetPresented = true
-            }
-            return .none
-        case .selectLoginProvider(let provider):
-            guard state.isLoginSheetPresented, let gate = deps.signInGate else { return .none }
-            state.isLoginSheetPresented = false
-            return .run { send in
-                send(.signInFinished(await gate.signIn(with: provider)))
-            }
-        case .dismissLoginSheet:
-            guard state.isLoginSheetPresented else { return .none }
-            state.isLoginSheetPresented = false
-            state.isSignInNoticePresented = true
-            return .none
-        case .signInFinished(let result):
-            switch result {
-            case .signedIn:
-                state.dialog = .saveConfirm
-            case .cancelled, .failed:
-                state.isSignInNoticePresented = true
-            }
-            return .none
-        case .dismissSignInNotice:
-            state.isSignInNoticePresented = false
             return .none
         // 입력이 비어 있어도 묻는다 — 디자인 ⑦ 에 조건이 없다. 문구는 화면이 mode 로 고른다.
         case .tapBack:
@@ -343,7 +292,7 @@ private func save(
         do {
             let roomId: String
             switch deps {
-            case .create(let create, _):
+            case .create(let create):
                 roomId = try await create.execute(name: name, description: description, color: color).id
             case .edit(let room, let update):
                 _ = try await update.execute(
