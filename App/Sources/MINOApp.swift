@@ -115,7 +115,6 @@ struct RootView: View {
         case .notAllowed:     "참여할 수 없는 방이에요."
         case .connectionLost: "연결이 불안정해요. 링크를 다시 눌러주세요."
         case .temporary:      "일시적인 오류가 발생했어요."
-        case .signInFailed:   "로그인이 완료되지 않았어요. 다시 시도해 주세요."
         }
     }
 }

@@ -147,7 +147,8 @@ public final class ArchiveCoordinator: Coordinator {
                 fetchPins: deps.fetchRoomPins,
                 promptSnooze: deps.roomCreationPromptSnooze,
                 currentLocation: deps.currentLocation,
-                entryPermissions: deps.entryPermissions
+                entryPermissions: deps.entryPermissions,
+                signInGate: SignInGate(fetchProfile: deps.fetchProfile, signIn: deps.signIn)
             ),
             handle: { [weak self] in self?.handle($0) }
         )
@@ -191,10 +192,10 @@ public final class ArchiveCoordinator: Coordinator {
         )
     }
 
-    /// 공동방 만들기 Store 팩토리.
+    /// 공동방 만들기 Store 팩토리. 로그인 게이트는 여기가 아니라 방 리스트의 진입(`tapCreateRoom`)에 있다.
     func makeRoomFormStore() -> RoomFormStore {
         RoomCreationUI.makeRoomFormStore(
-            .create(create: deps.createRoom, signInGate: RoomFormSignInGate(fetchProfile: deps.fetchProfile, signIn: deps.signIn)),
+            .create(create: deps.createRoom),
             handle: { [weak self] in self?.handle($0) }
         )
     }
