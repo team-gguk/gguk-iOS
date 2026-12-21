@@ -51,6 +51,8 @@ public struct DefaultSocialSignInUseCase: SocialSignInUseCase {
             cache.save(profile)
             return .existingMember(profile)
         } catch DomainError.notRegistered {
+            // 새 계정에는 기억할 프로필이 없다. 직전 계정 것이 남아 있으면 그대로 비운다.
+            cache.clear()
             return .newMember
         }
     }

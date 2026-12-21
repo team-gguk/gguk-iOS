@@ -9,4 +9,6 @@ public protocol LastKnownProfileRepository: Sendable {
     /// 마지막으로 읽은 프로필. 이번 실행에서 아직 한 번도 못 읽었으면 `nil`.
     func lastKnownProfile() -> Profile?
     func save(_ profile: Profile)
+    /// 기억한 프로필을 버린다. 세션이 끝나면(로그아웃·탈퇴·갱신 최종 실패) 다음 계정에 넘기지 않으려고 부른다.
+    func clear()
 }

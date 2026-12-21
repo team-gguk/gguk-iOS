@@ -24,6 +24,8 @@ public protocol UpdateProfileUseCase: Sendable {
 /// > 명시한다(mypage-settings FR-009). 여기서 기억하는 건 프로필(닉네임·아바타)뿐이다.
 public protocol LastKnownProfileUseCase: Sendable {
     func execute() -> Profile?
+    /// 기억한 프로필을 버린다. 세션이 끝날 때 부른다 — 다음 계정의 첫 프레임에 이전 계정이 그려지지 않게.
+    func clear()
 }
 
 /// 서버를 다녀온 프로필은 **한 곳에서** 기억한다.
@@ -87,5 +89,9 @@ public struct DefaultLastKnownProfileUseCase: LastKnownProfileUseCase {
 
     public func execute() -> Profile? {
         cache.lastKnownProfile()
+    }
+
+    public func clear() {
+        cache.clear()
     }
 }

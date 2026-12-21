@@ -142,6 +142,8 @@ final class AppCoordinator {
         pendingPush = nil
         isResolvingPush = false
         selectedTabID = MainTab.home.rawValue
+        // 마이페이지 첫 프레임용 캐시도 세션 소속이다. 남기면 다음 계정에 이전 닉네임이 잠깐 그려진다.
+        deps.lastKnownProfile.clear()
         home = HomeCoordinator(deps: deps)
         archive = ArchiveCoordinator(deps: deps)
         notification = NotificationCoordinator(deps: deps)
