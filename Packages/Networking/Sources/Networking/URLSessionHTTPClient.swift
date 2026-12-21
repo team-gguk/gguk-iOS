@@ -92,7 +92,9 @@ public final class URLSessionHTTPClient: HTTPClient {
         // 빈 본문은 모든 상태코드에서 허용한다. Alamofire 기본값은 `[204, 205]` 뿐이라
         // **204 가 아닌 2xx(예: 200)에 빈 본문**이 오면 `inputDataNilOrZeroLength` 로 잡혀
         // `.transport` 로 뭉개진다. (4xx·5xx 는 아래 상태코드 검사에 먼저 걸리므로 무관하다)
-        let response = await session.request(urlRequest)
+        // 재시도 금지 요청은 표식 인터셉터를 단다. 세션의 `MinoRetryPolicy` 가 이걸 보고 거른다
+        // (Alamofire 는 세션·요청 인터셉터 중 하나라도 재시도하면 재시도하므로 표식만으로는 못 막는다).
+        let response = await session.request(urlRequest, interceptor: endpoint.isRetryable ? nil : NoRetryMarker())
             .validate(statusCode: 200..<300)
             .serializingData(emptyResponseCodes: Set(100..<600))
             .response
@@ -287,7 +289,7 @@ public final class URLSessionHTTPClient: HTTPClient {
             // 상태코드를 문자열에 녹이면 Data 계층이 분기할 수 없다 — 필드로 보존한다.
             return .unexpectedErrorFormat(
                 statusCode: statusCode,
-                preview: String(decoding: data.prefix(200), as: UTF8.self)
+                preview: LogRedaction.preview(data, limit: 200)
             )
         }
 
@@ -338,10 +340,30 @@ extension Session {
     /// 재시도 정책. 테스트가 백오프만 줄여 **같은 정책을** 쓰도록 파라미터로 연다 —
     /// 값을 복사해 두면 프로덕션이 바뀌어도 테스트가 눈치채지 못한다.
     static func minoRetryPolicy(backoffScale: Double = 0.5) -> RetryPolicy {
-        RetryPolicy(
+        MinoRetryPolicy(
             retryLimit: 1,
             exponentialBackoffBase: 2,
             exponentialBackoffScale: backoffScale
         )
+    }
+}
+
+/// `Endpoint.isRetryable == false` 인 요청에 다는 표식. 스스로는 아무것도 하지 않는다.
+struct NoRetryMarker: RequestInterceptor {}
+
+/// Alamofire 기본 정책에 **요청별 재시도 금지**를 더한다.
+final class MinoRetryPolicy: RetryPolicy, @unchecked Sendable {
+    override func shouldRetry(request: Request, dueTo error: any Error) -> Bool {
+        if Self.isMarkedNoRetry(request.interceptor) { return false }
+        return super.shouldRetry(request: request, dueTo: error)
+    }
+
+    /// 요청 인터셉터는 세션 것과 합쳐 `Interceptor` 로 감싸일 수 있어 안까지 들여다본다.
+    private static func isMarkedNoRetry(_ interceptor: (any RequestInterceptor)?) -> Bool {
+        switch interceptor {
+        case is NoRetryMarker: return true
+        case let composite as Interceptor: return composite.retriers.contains { $0 is NoRetryMarker }
+        default: return false
+        }
     }
 }
