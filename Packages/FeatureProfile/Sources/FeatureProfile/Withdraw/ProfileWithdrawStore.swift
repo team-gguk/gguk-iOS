@@ -3,12 +3,10 @@ import MVI
 
 public struct ProfileWithdrawState: Equatable {
     public var isAgreed: Bool
-    public var isConfirmDialogPresented: Bool
     public var isWithdrawing: Bool
 
     public init() {
         self.isAgreed = false
-        self.isConfirmDialogPresented = false
         self.isWithdrawing = false
     }
 
@@ -19,8 +17,6 @@ public enum ProfileWithdrawAction: Equatable {
     case tapBack
     case toggleAgreement
     case tapWithdraw
-    case dismissConfirmDialog
-    case confirmWithdraw
     case withdrawn
     case withdrawFailed
 }
@@ -45,18 +41,9 @@ public func profileWithdrawReducer(
             state.isAgreed.toggle()
             return .none
 
+        // 안내 화면 자체가 한 번의 확인이다 — 동의 후 탈퇴하기를 누르면 바로 탈퇴한다(별도 확인창 없음).
         case .tapWithdraw:
             guard state.isWithdrawEnabled else { return .none }
-            state.isConfirmDialogPresented = true
-            return .none
-
-        case .dismissConfirmDialog:
-            state.isConfirmDialogPresented = false
-            return .none
-
-        case .confirmWithdraw:
-            guard state.isWithdrawEnabled else { return .none }
-            state.isConfirmDialogPresented = false
             state.isWithdrawing = true
             return .run { send in
                 do {

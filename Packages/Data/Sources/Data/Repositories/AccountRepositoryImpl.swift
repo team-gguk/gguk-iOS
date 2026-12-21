@@ -16,7 +16,14 @@ public struct AccountRepositoryImpl: AccountRepository {
     }
 
     public func unlink(_ provider: SocialProvider) async throws {
-        _ = try await send(AccountAPI.unlink(provider: provider.rawValue))
+        do {
+            _ = try await client.request(AccountAPI.unlink(provider: provider.rawValue))
+        } catch let error as NetworkError {
+            // 이미 끊긴 수단(다른 기기에서 먼저 해제 등)은 원하던 결과에 이미 도달한 것 — 성공으로 본다.
+            // 호출측(UnlinkIdentityUseCase)이 프로필을 다시 받아 화면을 맞춘다.
+            if error.errorCode == "IDENTITY_NOT_FOUND" { return }
+            throw Self.mapToDomain(error)
+        }
     }
 
     public func withdraw() async throws {
@@ -41,6 +48,11 @@ public struct AccountRepositoryImpl: AccountRepository {
         case "LAST_IDENTITY": return DomainError.lastIdentity
         case "INVALID_SOCIAL_TOKEN": return DomainError.invalidSocialToken
         case "PROVIDER_UNAVAILABLE": return DomainError.providerUnavailable
+        case "GGUK_SESSION_REQUIRED": return DomainError.sessionExpired
+        case "VALIDATION_ERROR", "SOCIAL_LOGIN_REQUIRED":
+            // 화면이 회복할 길이 없는 계약 위반 — unknown 으로 보내되 원인 추적용 로그는 남긴다.
+            error.logUntranslated()
+            return DomainError.unknown
         default: break
         }
 

@@ -15,10 +15,6 @@ struct ProfileWithdrawScreen: View {
     }
 }
 
-private struct WithdrawConfirmDialog: Identifiable {
-    let id = 0
-}
-
 struct ProfileWithdrawContentView: View {
     let state: ProfileWithdrawState
     let send: (ProfileWithdrawAction) -> Void
@@ -71,14 +67,6 @@ struct ProfileWithdrawContentView: View {
         }
         .background(Color.mhBackgroundNormalNormal)
         .toolbar(.hidden, for: .navigationBar)
-        .mhDialog(item: state.isConfirmDialogPresented ? WithdrawConfirmDialog() : nil) { _ in
-            MHDialog(
-                title: "정말 탈퇴하시겠어요?",
-                message: "탈퇴하면 기록을 다시 복구할 수 없어요.",
-                cancel: MHAction("취소") { send(.dismissConfirmDialog) },
-                confirm: MHAction("탈퇴하기") { send(.confirmWithdraw) }
-            )
-        }
     }
 
     private func noticeRow(_ text: String) -> some View {

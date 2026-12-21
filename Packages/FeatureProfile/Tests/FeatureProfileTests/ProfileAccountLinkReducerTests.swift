@@ -38,6 +38,27 @@ struct ProfileAccountLinkReducerTests {
         #expect(!single.canUnlink(.apple))
     }
 
+    @Test("L1 — iOS 수단이 하나만 남는 해제는 막는다 — Google 은 남는 수단으로 세지 않는다")
+    func canUnlink_countsOnlyIOSProviders() {
+        let appleGoogle = ProfileAccountInfoState(account: ProfileAccount(linkedProviders: [.apple, .google]))
+        let kakaoGoogle = ProfileAccountInfoState(account: ProfileAccount(linkedProviders: [.kakao, .google]))
+        let all = ProfileAccountInfoState(account: ProfileAccount(linkedProviders: [.kakao, .apple, .google]))
+
+        #expect(!appleGoogle.canUnlink(.apple))
+        #expect(!kakaoGoogle.canUnlink(.kakao))
+        #expect(all.canUnlink(.kakao))
+        #expect(all.canUnlink(.apple))
+    }
+
+    @Test("L1 — Apple+Google 계정에서 Apple 해제를 눌러도 확인창이 뜨지 않는다")
+    func tapUnlink_lastIOSProvider_isIgnored() async {
+        let store = makeStore(linked: [.apple, .google])
+
+        await store.send(.tapUnlink(.apple))
+
+        store.finish()
+    }
+
     @Test("L2 — 로그인 방법을 추가하면 시트가 닫히고 연결됨이 반영된다")
     func link_success() async {
         let store = makeStore(linked: [.kakao])

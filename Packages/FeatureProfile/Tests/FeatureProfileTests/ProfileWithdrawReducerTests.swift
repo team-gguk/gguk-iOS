@@ -10,7 +10,7 @@ struct ProfileWithdrawReducerTests {
         TestStore(ProfileWithdrawState(), reduce: profileWithdrawReducer(withdraw: session.withdraw))
     }
 
-    @Test("L1 — 동의 전에는 탈퇴하기가 비활성이고 눌러도 확인창이 뜨지 않는다")
+    @Test("L1 — 동의 전에는 탈퇴하기가 비활성이고 눌러도 탈퇴하지 않는다")
     func tapWithdraw_beforeAgreement_isIgnored() async {
         let store = makeStore()
 
@@ -31,27 +31,12 @@ struct ProfileWithdrawReducerTests {
         store.finish()
     }
 
-    @Test("L2 — 확인창의 취소는 화면에 머문다")
-    func dismissConfirmDialog_staysOnScreen() async {
+    @Test("L3 — 동의 후 탈퇴하기를 누르면 확인창 없이 바로 탈퇴하고 완료를 알린다")
+    func tapWithdraw_success_finishes() async {
         let store = makeStore()
 
         await store.send(.toggleAgreement) { $0.isAgreed = true }
-        await store.send(.tapWithdraw) { $0.isConfirmDialogPresented = true }
-        await store.send(.dismissConfirmDialog) { $0.isConfirmDialogPresented = false }
-
-        store.finish()
-    }
-
-    @Test("L3 — 탈퇴에 성공하면 완료를 알린다")
-    func confirmWithdraw_success_finishes() async {
-        let store = makeStore()
-
-        await store.send(.toggleAgreement) { $0.isAgreed = true }
-        await store.send(.tapWithdraw) { $0.isConfirmDialogPresented = true }
-        await store.send(.confirmWithdraw) {
-            $0.isConfirmDialogPresented = false
-            $0.isWithdrawing = true
-        }
+        await store.send(.tapWithdraw) { $0.isWithdrawing = true }
         await store.receive(.withdrawn) { $0.isWithdrawing = false }
         store.receiveNavigation(.didWithdraw)
 
@@ -59,18 +44,26 @@ struct ProfileWithdrawReducerTests {
     }
 
     @Test("L3 — 탈퇴에 실패하면 동의를 유지한 채 화면에 머문다")
-    func confirmWithdraw_failure_staysOnScreen() async {
+    func tapWithdraw_failure_staysOnScreen() async {
         let store = makeStore(session: StubAccountSession(withdrawError: .unknown))
 
         await store.send(.toggleAgreement) { $0.isAgreed = true }
-        await store.send(.tapWithdraw) { $0.isConfirmDialogPresented = true }
-        await store.send(.confirmWithdraw) {
-            $0.isConfirmDialogPresented = false
-            $0.isWithdrawing = true
-        }
+        await store.send(.tapWithdraw) { $0.isWithdrawing = true }
         await store.receive(.withdrawFailed) { $0.isWithdrawing = false }
 
         #expect(store.currentState.isWithdrawEnabled)
+        store.finish()
+    }
+
+    @Test("L1 — 탈퇴 중에는 탈퇴하기를 다시 눌러도 무시된다")
+    func tapWithdraw_whileWithdrawing_isIgnored() async {
+        var state = ProfileWithdrawState()
+        state.isAgreed = true
+        state.isWithdrawing = true
+        let store = TestStore(state, reduce: profileWithdrawReducer(withdraw: StubAccountSession().withdraw))
+
+        await store.send(.tapWithdraw)
+
         store.finish()
     }
 

@@ -95,18 +95,29 @@ struct ProfileAccountInfoContentView: View {
         switch dialog {
         case .logout:
             MHDialog(
-                title: "로그아웃 할까요?",
-                message: "다시 로그인하면 기록을 이어서 볼 수 있어요.",
+                title: "로그아웃 하시겠어요?",
+                message: "로그아웃해도 저장한 장소는\n계정에 안전하게 보관돼요.",
                 cancel: MHAction("취소") { send(.dismissLogoutDialog) },
                 confirm: MHAction("로그아웃") { send(.confirmLogout) }
             )
         case .unlink(let provider):
             MHDialog(
                 title: "\(provider.methodName) 연결을 해제할까요?",
+                message: unlinkMessage(provider),
                 cancel: MHAction("취소") { send(.dismissUnlinkDialog) },
                 confirm: MHAction("연결 해제") { send(.confirmUnlink) }
             )
         }
+    }
+
+    // Figma 6512:92200 — 「카카오로는 더 이상 로그인할 수 없어요.\n연결된 Google 계정으로 이용할 수 있어요.」
+    // 남는 수단은 iOS 가 제공하는 수단(state.loginMethods) 중 해제 대상이 아닌 연결된 것이다.
+    private func unlinkMessage(_ provider: SocialProvider) -> String {
+        let first = "\(provider.methodName)\(provider.instrumentalParticle)는 더 이상 로그인할 수 없어요."
+        guard let remaining = state.loginMethods.first(where: { $0 != provider && state.isLinked($0) }) else {
+            return first
+        }
+        return first + "\n연결된 \(remaining.methodName) 계정으로 이용할 수 있어요."
     }
 
     private var dialog: AccountDialog? {
@@ -185,6 +196,14 @@ private extension SocialProvider {
         case .kakao: "카카오"
         case .apple: "Apple"
         case .google: "Google"
+        }
+    }
+
+    /// `methodName` 뒤에 붙는 조사 로/으로. 받침이 없거나 ㄹ 받침이면 "로", 그 외 받침은 "으로".
+    /// 카카오(모음)·Apple(애플, ㄹ)·Google(구글, ㄹ) 모두 "로"다 — 영문 이름은 읽는 소리로 판정해 직접 적는다.
+    var instrumentalParticle: String {
+        switch self {
+        case .kakao, .apple, .google: "로"
         }
     }
 }
