@@ -2,7 +2,7 @@ import Foundation
 
 /// 본앱과 공유 익스텐션이 함께 여는 Keychain 그룹.
 ///
-/// 익스텐션은 번들 ID 가 달라(`…teamMino` vs `…teamMino.ShareExtension`) 기본 access group 이
+/// 익스텐션은 번들 ID 가 달라(`…teamMino` vs `…teamMino.share-extension`) 기본 access group 이
 /// 서로 다르다. Firebase Auth 가 세션을 Keychain 에 두므로, 이 그룹을 지정하지 않으면 익스텐션의
 /// `currentUser` 가 **본앱에서 멀쩡히 로그인돼 있어도 nil** 이다.
 ///
