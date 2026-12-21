@@ -71,4 +71,24 @@ struct LogRedactionTests {
     func keepsShortOrAlphaSegments(_ segment: String) {
         #expect(LogRedaction.maskIdentifiers(in: "/api/\(segment)") == "/api/\(segment)")
     }
+
+    @Test("토큰 필드 값은 가리고 나머지는 남긴다")
+    func redactsTokenFields() {
+        let body = Data(#"{"data":{"accessToken":"eyJ.a.b","refreshToken" : "r-1\"x","accessExpiresAt":"2026-12-13T10:30:00Z"}}"#.utf8)
+
+        let preview = LogRedaction.preview(body, limit: 2048)
+
+        #expect(!preview.contains("eyJ"))
+        #expect(!preview.contains("r-1"))
+        #expect(preview.contains(#""accessToken":"***""#))
+        #expect(preview.contains(#""refreshToken":"***""#))
+        #expect(preview.contains("2026-12-13T10:30:00Z"))
+    }
+
+    @Test("잘리는 위치에 걸친 토큰도 새지 않는다")
+    func redactsBeforeTruncating() {
+        let body = Data(#"{"accessToken":"SECRETSECRETSECRET"}"#.utf8)
+
+        #expect(!LogRedaction.preview(body, limit: 25).contains("SECRET"))
+    }
 }

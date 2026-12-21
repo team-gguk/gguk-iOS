@@ -36,9 +36,26 @@ enum LogRedaction {
     /// "본문이 있었는지 / 얼마나 컸는지" 는 계약 위반을 판단하는 데 여전히 쓸모가 있다.
     static func body(_ data: Data, includePreview: Bool = isDebugBuild) -> [String: String] {
         includePreview
-            ? ["preview": String(decoding: data.prefix(200), as: UTF8.self)]
+            ? ["preview": preview(data, limit: 200)]
             : ["bodyBytes": String(data.count)]
     }
+
+    /// 본문 앞부분을 문자열로. **토큰 필드는 가린 뒤에 자른다** — 자른 뒤 가리면 잘린 토큰 값이
+    /// 닫는 따옴표 없이 남아 패턴에 걸리지 않는다.
+    static func preview(_ data: Data, limit: Int) -> String {
+        String(redactingTokens(in: String(decoding: data, as: UTF8.self)).prefix(limit))
+    }
+
+    /// JSON 의 `accessToken`·`refreshToken` 값을 `***` 로 바꾼다.
+    ///
+    /// 인증 응답(`api/v1/auth/guest|login|refresh`)이 토큰 쌍을 담고, `OSLogger` 는 `.public` 으로
+    /// 찍는다. 경로로 거르지 않고 필드로 거르는 이유: 토큰을 싣는 응답이 늘어도 따로 챙길 필요가 없다.
+    static func redactingTokens(in text: String) -> String {
+        text.replacing(tokenField) { match in "\"\(match.output.1)\":\"***\"" }
+    }
+
+    private nonisolated(unsafe) static let tokenField = /"(accessToken|refreshToken)"\s*:\s*"(?:[^"\\]|\\.)*"/
+
 
     /// 경로에서 식별자로 보이는 세그먼트를 `***` 로 바꾼다.
     static func maskIdentifiers(in path: String) -> String {
