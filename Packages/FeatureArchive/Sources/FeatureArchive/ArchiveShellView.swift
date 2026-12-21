@@ -1,5 +1,6 @@
 import DesignSystem
 import Domain
+import LoginSheetUI
 import PlaceDetailUI
 import PlaceMapUI
 import ProfileSetupUI
@@ -15,6 +16,17 @@ import SwiftUI
 ///
 /// 장소 수·멤버 수는 넣지 않는다 — 방 상세가 스스로 조회해 그리는 값이라 여기서 재생성의
 /// 방아쇠로 삼으면 목록 재조회마다 상세가 통째로 다시 만들어진다.
+/// 방 리스트 시트 위에 뜨는 모달 — 공동방 유도 시트와 로그인 게이트 시트.
+///
+/// 둘을 **한 `.sheet(item:)` 로** 띄운다. 같은 뷰에 `.sheet` 를 둘 달면 하나만 뜨고, 빈 자리도
+/// 없다. 유도 시트의 "만들기" 가 곧장 로그인 시트로 이어지는 전환도 item 이 바뀌는 것으로 처리된다.
+private enum RoomListModal: String, Identifiable {
+    case createPrompt
+    case signIn
+
+    var id: String { rawValue }
+}
+
 private struct RoomDetailStoreKey: Hashable {
     let id: String
     let name: String
@@ -104,23 +116,37 @@ struct ArchiveShellView: View {
                 sheet(roomList: roomListStore)
                     // 루트에는 이미 공유 시트가 붙어 있다. 같은 뷰에 `.sheet` 를 둘 달면 하나만
                     // 뜨므로 방 리스트 시트 쪽에 붙인다.
-                    .sheet(isPresented: createPromptBinding) {
-                        RoomCreationPromptView(
-                            onCreate: { roomListStore.send(.tapCreateRoom) },
-                            onLater: { roomListStore.send(.tapLater) }
-                        )
-                        .presentationDetents([.height(RoomCreationPromptView.detentHeight)])
-                        .presentationDragIndicator(.hidden)   // 그래버는 시트가 직접 그린다
+                    .sheet(item: roomListModalBinding) { modal in
+                        switch modal {
+                        case .createPrompt:
+                            RoomCreationPromptView(
+                                onCreate: { roomListStore.send(.tapCreateRoom) },
+                                onLater: { roomListStore.send(.tapLater) }
+                            )
+                            .presentationDetents([.height(RoomCreationPromptView.detentHeight)])
+                            .presentationDragIndicator(.hidden)   // 그래버는 시트가 직접 그린다
+                        case .signIn:
+                            SignInGateSheetContent(
+                                copy: .sharedRoomGate,
+                                isSigningIn: roomListStore.state.isSigningIn,
+                                isFailureVisible: roomListStore.state.signInNotice == .signInFailed,
+                                onSelect: { roomListStore.send(.selectLoginProvider($0)) },
+                                onDismiss: { roomListStore.send(.dismissLoginSheet) },
+                                onFailureExpired: { roomListStore.send(.dismissSignInNotice) }
+                            )
+                        }
                     }
             }
 
             toast
+            networkNotice
         }
         // 방 상세 헤더 케밥 드롭다운. peek 에서 시트 위(지도 위)로 떠야 해 시트 클립 밖인 여기서 그린다.
         .roomDetailMoreMenu(store: detailStore, detent: detent)
         // 방장 위임 카드도 같은 이유로 시트 밖에서 그린다 — 딤이 화면 전체를 덮어야 한다.
         .roomOwnerTransfer(store: detailStore)
         .animation(.easeInOut(duration: 0.2), value: toastMessage)
+        .animation(.easeInOut(duration: 0.2), value: roomListStore?.state.signInNotice)
         .onChange(of: detent) { _, _ in sortMenuOpen = false }
         // **가드는 "생성"에만 걸고 "로드"에는 걸지 않는다.** 이 `.task` 는 껍데기가 다시 보일 때마다
         // 도는데(공동방 만들기에서 pop · 탭 복귀), `guard roomListStore == nil else { return }` 로
@@ -290,11 +316,43 @@ struct ArchiveShellView: View {
     }
 
     /// 스와이프 dismiss 도 reducer 를 거치게 한다 — state 와 실제 표시가 갈라지면 시트가 다시 안 뜬다.
-    private var createPromptBinding: Binding<Bool> {
+    /// 로그인 시트가 유도 시트보다 앞선다 — 로그인 중 재조회가 유도 시트를 다시 세워도 덮지 않는다.
+    private var roomListModalBinding: Binding<RoomListModal?> {
         Binding(
-            get: { roomListStore?.state.isCreatePromptPresented ?? false },
-            set: { if !$0 { roomListStore?.send(.dismissCreatePrompt) } }
+            get: {
+                guard let state = roomListStore?.state else { return nil }
+                if state.isLoginSheetPresented { return .signIn }
+                if state.isCreatePromptPresented { return .createPrompt }
+                return nil
+            },
+            set: { newValue in
+                guard newValue == nil, let state = roomListStore?.state else { return }
+                if state.isLoginSheetPresented {
+                    roomListStore?.send(.dismissLoginSheet)
+                } else if state.isCreatePromptPresented {
+                    roomListStore?.send(.dismissCreatePrompt)
+                }
+            }
         )
+    }
+
+    /// 회원 여부를 확인하지 못했다는 안내 — 로그인 시트 없이 화면 바닥에 띄운다.
+    @ViewBuilder private var networkNotice: some View {
+        if roomListStore?.state.signInNotice == .networkUnavailable {
+            VStack {
+                Spacer()
+                SignInGateNoticeSnackbar(.networkUnavailable)
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 40)   // 공유 완료 토스트(`toast`)와 같은 자리
+            }
+            .ignoresSafeArea(.container, edges: .bottom)
+            .allowsHitTesting(false)
+            .transition(.opacity)
+            .task {
+                do { try await Task.sleep(for: .seconds(3)) } catch { return }
+                roomListStore?.send(.dismissSignInNotice)
+            }
+        }
     }
 
     /// 공유 완료 토스트. **저장이 실제로 성공한 경우에만** 뜬다 — X 로 닫거나 저장에 실패했으면

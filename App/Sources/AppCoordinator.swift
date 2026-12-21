@@ -31,7 +31,6 @@ enum InviteNotice: Equatable {
     case connectionLost
     /// 그 밖의 실패.
     case temporary
-    case signInFailed
 }
 
 /// 앱 최상위 Coordinator. 탭별 flow Coordinator 와 진입 게이트를 소유한다.
@@ -342,7 +341,7 @@ final class AppCoordinator {
     private func presentJoinGate(for invite: PendingInvite) {
         let store = InviteJoinGateStore(
             InviteJoinGateState(),
-            reduce: inviteJoinGateReducer(gate: RoomFormSignInGate(fetchProfile: deps.fetchProfile, signIn: deps.signIn)),
+            reduce: inviteJoinGateReducer(gate: SignInGate(fetchProfile: deps.fetchProfile, signIn: deps.signIn)),
             handle: { [weak self] in self?.handleJoinGate($0, invite: invite) }
         )
         inviteJoinGate = store
@@ -356,8 +355,10 @@ final class AppCoordinator {
             Task { [weak self] in await self?.join(invite) }
         case .cancelled:
             Log.info("초대 합류 전 로그인을 취소했다")
-        case .failed:
-            showInviteNotice(.signInFailed)
+        // 회원 여부를 확인하지 못했다 — 네트워크 실패와 같은 안내로 알리고 초대는 버린다
+        // (보관분은 ``performAccept()`` 가 이미 비웠다. 링크를 다시 열면 다시 탄다).
+        case .unavailable:
+            showInviteNotice(.connectionLost)
         }
     }
 
