@@ -112,6 +112,32 @@ struct RetryTests {
         #expect(stub.recorded.count == 1)
     }
 
+    // 회원 탈퇴처럼 두 번째 시도의 결과가 첫 번째와 다르게 보이는 요청. 서버가 지운 뒤 응답만
+    // 늦으면 재시도가 401 을 받아 성공한 탈퇴를 실패로 보인다.
+    @Test("isRetryable 이 false 면 멱등 메서드라도 재시도하지 않는다")
+    func doesNotRetryWhenEndpointOptsOut() async throws {
+        let (sut, stub) = makeSUT(interceptor: testRetryPolicy)
+        stub.stub.statusCode = 504
+
+        _ = await capture {
+            _ = try await sut.request(Endpoint<OkResponse>(path: "api/v1/users/me", method: .delete, isRetryable: false))
+        }
+
+        #expect(stub.recorded.count == 1)
+    }
+
+    @Test("isRetryable 이 false 면 전송 실패도 재시도하지 않는다")
+    func doesNotRetryTransportFailureWhenEndpointOptsOut() async throws {
+        let (sut, stub) = makeSUT(interceptor: testRetryPolicy)
+        stub.stub.error = URLError(.timedOut)
+
+        _ = await capture {
+            _ = try await sut.request(Endpoint<OkResponse>(path: "api/v1/users/me", method: .delete, isRetryable: false))
+        }
+
+        #expect(stub.recorded.count == 1)
+    }
+
     // PATCH 도 POST 와 같이 멱등이 아니다. 부분 수정을 두 번 보내면 서버 구현에 따라
     // 결과가 갈린다(카운터 증감 등).
     @Test("PATCH 5xx 는 재시도하지 않는다")

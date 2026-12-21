@@ -36,6 +36,8 @@ private final class SpyLastKnownProfileRepository: LastKnownProfileRepository, @
 
     func lastKnownProfile() -> Profile? { profile }
 
+    func clear() { profile = nil }
+
     func save(_ profile: Profile) {
         self.profile = profile
         saveCount += 1
@@ -111,6 +113,15 @@ struct ProfileUseCaseTests {
     @Test("아직 한 번도 못 읽었으면 마지막으로 알던 프로필이 없다")
     func lastKnownIsNilBeforeFirstFetch() {
         let useCase = DefaultLastKnownProfileUseCase(cache: SpyLastKnownProfileRepository())
+
+        #expect(useCase.execute() == nil)
+    }
+
+    @Test("비우면 마지막으로 알던 프로필이 사라진다 — 세션이 끝난 뒤 다음 계정에 넘기지 않는다")
+    func clearForgetsProfile() {
+        let useCase = DefaultLastKnownProfileUseCase(cache: SpyLastKnownProfileRepository(profile: fixture))
+
+        useCase.clear()
 
         #expect(useCase.execute() == nil)
     }

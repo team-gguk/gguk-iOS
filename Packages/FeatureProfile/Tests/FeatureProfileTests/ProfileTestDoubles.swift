@@ -64,6 +64,7 @@ struct StubLastKnownProfileUseCase: LastKnownProfileUseCase {
     var profile: Profile?
 
     func execute() -> Profile? { profile }
+    func clear() {}
 }
 
 /// 테스트가 쓰는 최소 deps 묶음. Coordinator 배선 테스트에서 쓴다.

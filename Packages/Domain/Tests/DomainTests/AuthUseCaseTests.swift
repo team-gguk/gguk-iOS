@@ -80,6 +80,7 @@ private final class SpyCache: LastKnownProfileRepository, @unchecked Sendable {
     private(set) var saved: Profile?
     func lastKnownProfile() -> Profile? { saved }
     func save(_ profile: Profile) { saved = profile }
+    func clear() { saved = nil }
 }
 
 @Suite struct ProfileIdentityTests {
@@ -127,6 +128,19 @@ private final class SpyCache: LastKnownProfileRepository, @unchecked Sendable {
         )
 
         #expect(try await sut.execute(provider: .kakao) == .newMember)
+    }
+
+    @Test func 신규회원으로_로그인하면_직전_계정의_프로필을_버린다() async throws {
+        let cache = SpyCache()
+        cache.save(profile([.kakao]))
+        let sut = DefaultSocialSignInUseCase(
+            credentials: FakeCredentials(), session: FakeSession(),
+            profiles: FakeProfiles([.failure(.notRegistered)]), cache: cache
+        )
+
+        _ = try await sut.execute(provider: .apple)
+
+        #expect(cache.saved == nil)
     }
 
     @Test func 자격증명_취소는_서버를_부르지_않는다() async {

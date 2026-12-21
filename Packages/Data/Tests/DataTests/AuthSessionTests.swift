@@ -75,6 +75,65 @@ struct AuthTokenRefresherTests {
         #expect(await client.count(of: "api/v1/auth/refresh") == 0)
     }
 
+    @Test("갱신한 토큰 저장이 실패해도 새 액세스 토큰을 돌려주고, 다음 갱신은 새 리프레시 토큰을 쓴다")
+    func refresh_saveFailure_keepsRenewedPairInMemory() async {
+        let store = FlakySaveTokenStore(tokens: .fixture(access: "a1", refresh: "r1", accessIn: -10))
+        store.failSaves = true
+        let client = AuthStubClient { _ in AuthTokenPairDTO.fixture(access: "a2", refresh: "r2") }
+        let sut = AuthTokenRefresher(store: store, refreshClient: client, now: { .reference })
+
+        #expect(await sut.token() == "a2")
+        #expect(store.load()?.refreshToken == "r1")      // 저장은 실패했다
+        #expect(await sut.token() == "a2")               // 메모리의 쌍이 유효하니 갱신하지 않는다
+        _ = await sut.refreshedToken()
+        #expect(await client.bodies(of: "api/v1/auth/refresh") == [
+            #"{"refreshToken":"r1"}"#, #"{"refreshToken":"r2"}"#,
+        ])
+    }
+
+    @Test("저장 못 한 토큰은 다음 호출에서 다시 저장한다")
+    func refresh_saveFailure_retriesSaveOnNextCall() async {
+        let store = FlakySaveTokenStore(tokens: .fixture(access: "a1", refresh: "r1", accessIn: -10))
+        store.failSaves = true
+        let client = AuthStubClient { _ in AuthTokenPairDTO.fixture(access: "a2", refresh: "r2") }
+        let sut = AuthTokenRefresher(store: store, refreshClient: client, now: { .reference })
+
+        _ = await sut.token()
+        store.failSaves = false
+
+        #expect(await sut.token() == "a2")
+        #expect(store.load()?.refreshToken == "r2")
+        #expect(await client.count(of: "api/v1/auth/refresh") == 1)
+    }
+
+    @Test("저장소가 밖에서 비워지면 메모리에 남긴 토큰도 버린다")
+    func refresh_saveFailure_droppedWhenStoreCleared() async {
+        let store = FlakySaveTokenStore(tokens: .fixture(access: "a1", refresh: "r1", accessIn: -10))
+        store.failSaves = true
+        let client = AuthStubClient { _ in AuthTokenPairDTO.fixture(access: "a2", refresh: "r2") }
+        let sut = AuthTokenRefresher(store: store, refreshClient: client, now: { .reference })
+
+        _ = await sut.token()
+        store.clear()   // 로그아웃
+
+        #expect(await sut.token() == nil)
+    }
+
+    @Test("저장 실패 중 INVALID_REFRESH_TOKEN 이면 메모리의 쌍까지 버린다")
+    func refresh_saveFailure_thenInvalidClearsEverything() async {
+        let store = FlakySaveTokenStore(tokens: .fixture(access: "a1", refresh: "r1", accessIn: -10))
+        store.failSaves = true
+        let first = AuthTokenPairDTO.fixture(access: "a2", refresh: "r2")
+        let client = AuthStubClient { _ in first }
+        let sut = AuthTokenRefresher(store: store, refreshClient: client, now: { .reference })
+        _ = await sut.token()
+
+        await client.setHandler { _ in throw NetworkError.unauthorized(code: "INVALID_REFRESH_TOKEN", message: "") }
+        #expect(await sut.refreshedToken() == nil)
+        #expect(store.load() == nil)
+        #expect(await sut.token() == nil)
+    }
+
     @Test("세션이 없으면 nil")
     func token_noSession() async {
         let sut = AuthTokenRefresher(store: InMemoryAuthTokenStore(), refreshClient: AuthStubClient { _ in AuthTokenPairDTO.fixture() })
@@ -327,6 +386,39 @@ private extension AuthTokenPairDTO {
     }
 }
 
+/// `save` 를 실패시킬 수 있는 저장소. Keychain 쓰기 실패를 흉내 낸다.
+private final class FlakySaveTokenStore: AuthTokenStore, @unchecked Sendable {
+    struct SaveFailed: Error {}
+
+    private let lock = NSLock()
+    private var tokens: AuthTokens?
+    private var _failSaves = false
+
+    var failSaves: Bool {
+        get { lock.withLock { _failSaves } }
+        set { lock.withLock { _failSaves = newValue } }
+    }
+
+    init(tokens: AuthTokens?) {
+        self.tokens = tokens
+    }
+
+    func load() -> AuthTokens? {
+        lock.withLock { tokens }
+    }
+
+    func save(_ tokens: AuthTokens) throws {
+        try lock.withLock {
+            if _failSaves { throw SaveFailed() }
+            self.tokens = tokens
+        }
+    }
+
+    func clear() {
+        lock.withLock { tokens = nil }
+    }
+}
+
 private actor AuthStubClient: HTTPClient {
     struct Call {
         let path: String
@@ -335,11 +427,15 @@ private actor AuthStubClient: HTTPClient {
     }
 
     private let delay: Duration?
-    private let handler: @Sendable (String) async throws -> any Sendable
+    private var handler: @Sendable (String) async throws -> any Sendable
     private var calls: [Call] = []
 
     init(delay: Duration? = nil, handler: @escaping @Sendable (String) async throws -> any Sendable) {
         self.delay = delay
+        self.handler = handler
+    }
+
+    func setHandler(_ handler: @escaping @Sendable (String) async throws -> any Sendable) {
         self.handler = handler
     }
 

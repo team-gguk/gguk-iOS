@@ -27,4 +27,10 @@ public final class InMemoryLastKnownProfileRepository: LastKnownProfileRepositor
         defer { lock.unlock() }
         self.profile = profile
     }
+
+    public func clear() {
+        lock.lock()
+        defer { lock.unlock() }
+        profile = nil
+    }
 }
