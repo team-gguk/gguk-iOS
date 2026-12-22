@@ -2,6 +2,11 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<!-- Keychain 공유 그룹의 팀 접두사(예: `ABCDE12345.`). 서명한 팀에 따라 빌드가 채운다.
+	     `Core.SharedKeychain` 이 읽어 entitlements 의 `$(AppIdentifierPrefix)…shared` 와 같은 이름을
+	     만든다 — 이 키를 지우면 본앱·익스텐션이 세션을 서로 보지 못한다. -->
+	<key>AppIdentifierPrefix</key>
+	<string>$(AppIdentifierPrefix)</string>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
