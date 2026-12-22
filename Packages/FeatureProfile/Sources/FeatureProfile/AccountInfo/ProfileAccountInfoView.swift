@@ -86,8 +86,6 @@ struct ProfileAccountInfoContentView: View {
                 onSelect: { send(.selectLinkProvider(SocialProvider($0))) },
                 onDismiss: { send(.dismissLinkSheet) }
             )
-            .presentationDetents([.height(342)])
-            .presentationCornerRadius(20)
         }
     }
 
