@@ -6,6 +6,7 @@ import RoomCreationUI
 
 // [Convention] .claude/docs/mvi-coordinator-di.md 5절 — flow 루트에 Coordinator(Route enum 포함), 화면마다 폴더
 public enum OnboardingRoute: Hashable {
+    case profileSetup
     case createRoom
     case inviteFriends
     case tutorial
@@ -19,6 +20,7 @@ public enum OnboardingRoute: Hashable {
 public enum OnboardingResult: Equatable, Sendable {
     case completed
     case completedWithInvite(code: String)
+    case browsedAsGuest
 }
 
 /// 온보딩 flow 1회당 **새 인스턴스**를 만들어 쓴다.
@@ -46,6 +48,8 @@ public final class OnboardingCoordinator: Coordinator {
     /// 방을 건너뛰면(`didSkip`) 친구초대까지 함께 건너뛰므로 `nil` 인 채로 그 화면에 닿지 않는다.
     private var createdRoomId: String?
 
+    private var isBrowsingAsGuest = false
+
     public init(deps: OnboardingDeps, inviteCode: String? = nil) {
         self.deps = deps
         // 빈 값은 초대로 보지 않는다 — 빈 문자열이 흘러들면 방 생성을 건너뛴 채
@@ -56,6 +60,14 @@ public final class OnboardingCoordinator: Coordinator {
     // Store 를 캐시하지 않는다 — NavigationStack 기본 동작을 그대로 따르기 위해서다.
     // pop 되면 그 화면의 뷰와 @State Store 가 함께 버려지고, 다시 push 하면 빈 상태로 시작한다.
     // 반대로 스택에 남아 있는 화면(pop 해서 돌아간 화면)은 뷰가 살아 있어 입력값이 그대로 유지된다.
+
+    func makeLoginChoiceStore() -> LoginChoiceStore {
+        LoginChoiceStore(
+            LoginChoiceState(),
+            reduce: loginChoiceReducer(signIn: deps.signIn, startGuest: deps.startGuest),
+            handle: { [weak self] in self?.handle($0) }
+        )
+    }
 
     func makeProfileSetupStore() -> ProfileSetupStore {
         // 온보딩은 프로필을 만들기만 한다 — 조회·수정 UseCase 를 들지 않는다.
@@ -86,11 +98,26 @@ public final class OnboardingCoordinator: Coordinator {
         )
     }
 
+    func handle(_ nav: LoginChoiceNav) {
+        switch nav {
+        case .didSignInAsNewMember:
+            isBrowsingAsGuest = false
+            push(.profileSetup)
+        case .didChooseBrowse:
+            isBrowsingAsGuest = true
+            push(.profileSetup)
+        case .didSignInAsExistingMember:
+            isBrowsingAsGuest = false
+            finishOnboarding()
+        }
+    }
+
     func handle(_ nav: ProfileSetupNav) {
         switch nav {
+        // 공동방 생성은 일반 가입만 거친다. 둘러보기(초대에서 계속 둘러보기 포함)와 초대 가입은
+        // 공유 튜토리얼로 간다(위키 2026-12-18 「둘러보기와 초대 진입의 공유 튜토리얼」).
         case .didSave:
-            // 이미 초대받은 방이 있어 방을 만들고 친구를 부르는 두 스텝이 무의미하다.
-            push(inviteCode == nil ? .createRoom : .tutorial)
+            push(inviteCode == nil && !isBrowsingAsGuest ? .createRoom : .tutorial)
         }
     }
 
@@ -119,11 +146,19 @@ public final class OnboardingCoordinator: Coordinator {
         switch nav {
         // 어디로 보낼지(방 리스트 vs 초대받은 방)는 결과를 받는 부모가 정한다.
         case .didSkip, .didFinish:
-            if let inviteCode {
-                finish(.completedWithInvite(code: inviteCode))
-            } else {
-                finish(.completed)
-            }
+            finishOnboarding()
+        }
+    }
+
+    private func finishOnboarding() {
+        // 둘러보기를 초대보다 먼저 본다 — 초대받은 비회원이 "계속 둘러보기"를 골랐다면
+        // 초대 합류(로그인 요구)로 이어가지 않는다.
+        if isBrowsingAsGuest {
+            finish(.browsedAsGuest)
+        } else if let inviteCode {
+            finish(.completedWithInvite(code: inviteCode))
+        } else {
+            finish(.completed)
         }
     }
 }

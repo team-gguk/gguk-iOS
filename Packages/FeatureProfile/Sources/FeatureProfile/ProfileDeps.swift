@@ -8,4 +8,9 @@ public protocol ProfileDeps {
     var updateProfile: UpdateProfileUseCase { get }
     var notificationSetting: NotificationSettingUseCase { get }
     var locationSetting: LocationSettingUseCase { get }
+    var signIn: SocialSignInUseCase { get }
+    var signOut: SignOutUseCase { get }
+    var withdraw: WithdrawUseCase { get }
+    var linkIdentity: LinkIdentityUseCase { get }
+    var unlinkIdentity: UnlinkIdentityUseCase { get }
 }

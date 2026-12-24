@@ -1,4 +1,5 @@
 import Core
+import DesignSystem
 import Foundation
 import RoomShareUI
 import Testing
@@ -6,6 +7,19 @@ import Domain
 import PlaceDetailUI
 import RoomCreationUI
 @testable import FeatureArchive
+
+private struct StubFetchProfile: FetchProfileUseCase {
+    func execute() async throws -> Profile {
+        Profile(
+            id: "u1", nickname: "민호", avatarColor: nil, createdAt: nil,
+            identities: [LinkedIdentity(provider: .kakao, linkedAt: Date(timeIntervalSince1970: 0))]
+        )
+    }
+}
+
+private struct StubSocialSignIn: SocialSignInUseCase {
+    func execute(provider: SocialProvider) async throws -> SocialSignInOutcome { .newMember }
+}
 
 private struct StubFetchRooms: FetchRoomsUseCase {
     func execute() async throws -> [Room] { [] }
@@ -28,7 +42,7 @@ private struct StubFetchPinDetail: FetchPinDetailUseCase {
         guard pinID != fixturePin.id else { return PinDetail(pin: fixturePin, sourceURL: nil) }
         return PinDetail(
             pin: PinFixture.pin(
-                id: pinID, roomID: savedRoomB.id, category: .worthVisiting,
+                id: pinID, roomID: savedRoomB.id,
                 title: "다른 방의 같은 장소", address: "서울 성동구 상원4길 10",
                 createdAt: Date(timeIntervalSince1970: 0)
             ),
@@ -124,6 +138,8 @@ private struct StubArchiveDeps: ArchiveDeps {
     var currentLocation: CurrentLocationUseCase = StubCurrentLocation()
     var entryPermissions: RequestEntryPermissionsUseCase = StubEntryPermissions()
     var recordPinAccess: RecordPinAccessUseCase = StubRecordPinAccess()
+    var fetchProfile: FetchProfileUseCase = StubFetchProfile()
+    var signIn: SocialSignInUseCase = StubSocialSignIn()
     var roomCreationPromptSnooze = SnoozeSwitch(
         key: "ArchiveCoordinatorTests.prompt",
         period: .days(14),
@@ -142,7 +158,7 @@ private let fixtureRoom = Room(
 private let savedRoomB = SavedRoomFixture.room("room-B", name: "가고싶은 카페", pinCount: 5)
 
 private let fixturePin = PinFixture.pin(
-    id: PinID("p1"), roomID: fixtureRoom.id, category: .worthVisiting,
+    id: PinID("p1"), roomID: fixtureRoom.id,
     title: "레이어스튜디오 10", address: "서울 성동구 상원4길 10",
     createdAt: Date(timeIntervalSince1970: 0)
 )

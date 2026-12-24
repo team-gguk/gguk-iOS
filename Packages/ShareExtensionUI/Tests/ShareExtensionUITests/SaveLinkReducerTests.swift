@@ -31,7 +31,9 @@ struct SaveLinkReducerTests {
                 if let failure { throw failure.value }
                 await saved(url, ids)
             },
-            holdCompletion: {}
+            holdCompletion: {},
+            fetchProfile: StubSaveLinkAuth(signedIn: true),
+            signIn: StubSaveLinkAuth(signedIn: true)
         )
     }
 

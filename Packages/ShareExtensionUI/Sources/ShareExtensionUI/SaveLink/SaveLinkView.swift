@@ -1,4 +1,6 @@
 import DesignSystem
+import Domain
+import LoginSheetUI
 import SavePostUI
 import SwiftUI
 
@@ -72,8 +74,36 @@ public struct SaveLinkView: View {
                     snackbar("저장하지 못했어요. 다시 시도해주세요.",
                              identifier: "SaveLink.saveFailureSnackbar")
                 }
+
+                if store.state.isSignInNoticePresented {
+                    MHSnackbar(title: "로그인이 완료되지 않았어요. 다시 시도해 주세요.")
+                        .padding(.horizontal, 20)
+                        .padding(.bottom, 40)
+                        .allowsHitTesting(false)
+                        .transition(.opacity)
+                        .accessibilityIdentifier("SaveLink.signInNotice")
+                        .task {
+                            do { try await Task.sleep(for: .seconds(3)) } catch { return }
+                            store.send(.dismissSignInNotice)
+                        }
+                }
+            }
+            .sheet(isPresented: loginSheetBinding(store: store)) {
+                LoginSheetView(
+                    copy: .sharedRoomGate,
+                    providers: [.kakao, .apple],
+                    onSelect: { store.send(.selectLoginProvider(SocialProvider($0))) },
+                    onDismiss: { store.send(.dismissLoginSheet) }
+                )
             }
         }
+    }
+
+    private func loginSheetBinding(store: SaveLinkStore) -> Binding<Bool> {
+        Binding(
+            get: { store.state.isLoginSheetPresented },
+            set: { if !$0 { store.send(.dismissLoginSheet) } }
+        )
     }
 
     /// 시트 본체 + 익스텐션 쪽 컨테이너(단계 높이·둥근 상단 배경·드래그 핸들).
@@ -115,6 +145,14 @@ public struct SaveLinkView: View {
                 .frame(height: SavePostSheetMetrics.headerHeight)
                 .gesture(dragGesture(roomCount: rooms.count, safeAreaBottom: safeAreaBottom))
                 .accessibilityIdentifier("SaveLink.sheetDragHandle")
+        }
+        .overlay(alignment: .topTrailing) {
+            if case .loaded = store.state.rooms {
+                MHTextButton("공동방 만들기", size: .body2) { store.send(.tapCreateSharedRoom) }
+                    .padding(.top, 30)
+                    .padding(.trailing, 20)
+                    .accessibilityIdentifier("SaveLink.createSharedRoom")
+            }
         }
     }
 

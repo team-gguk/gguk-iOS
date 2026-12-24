@@ -3,6 +3,18 @@ import SwiftUI
 /// 강조 위계. `primary`(Primary/Normal) / `assistive`(Label/Alternative). Figma `Button/Text` variant.
 public enum MHTextButtonVariant: Sendable { case primary, assistive }
 
+public enum MHTextButtonSize: Sendable {
+    case body1
+    case body2
+
+    var typography: MHTypography {
+        switch self {
+        case .body1: .body1NormalBold
+        case .body2: .body2NormalBold
+        }
+    }
+}
+
 /// 배경·테두리 없이 텍스트만으로 동작하는 낮은 위계의 버튼. Figma `Button/Text`.
 ///
 /// 부가적이지만 강조가 필요한 액션(예: TextArea 하단 "전송"·"지우기")에 쓴다.
@@ -16,19 +28,21 @@ public enum MHTextButtonVariant: Sendable { case primary, assistive }
 public struct MHTextButton: View {
     private let title: String
     private let variant: MHTextButtonVariant
+    private let size: MHTextButtonSize
     private let action: () -> Void
 
     @Environment(\.isEnabled) private var isEnabled
 
-    public init(_ title: String, variant: MHTextButtonVariant = .primary, action: @escaping () -> Void) {
+    public init(_ title: String, variant: MHTextButtonVariant = .primary, size: MHTextButtonSize = .body1, action: @escaping () -> Void) {
         self.title = title
         self.variant = variant
+        self.size = size
         self.action = action
     }
 
     public var body: some View {
         Button(action: action) {
-            Text(title).mhTypography(.body1NormalBold)
+            Text(title).mhTypography(size.typography)
         }
         .buttonStyle(MHTextButtonStyle(variant: variant, isEnabled: isEnabled))
     }

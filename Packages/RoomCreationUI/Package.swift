@@ -15,11 +15,12 @@ let package = Package(
         .package(path: "../DesignSystem"),
         .package(path: "../Domain"),
         .package(path: "../Core"),
+        .package(path: "../LoginSheetUI"),
     ],
     targets: [
         .target(
             name: "RoomCreationUI",
-            dependencies: ["MVI", "DesignSystem", "Domain", "Core"]
+            dependencies: ["MVI", "DesignSystem", "Domain", "Core", "LoginSheetUI"]
         ),
         .testTarget(
             name: "RoomCreationUITests",

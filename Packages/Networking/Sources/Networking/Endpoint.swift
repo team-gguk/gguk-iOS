@@ -52,6 +52,12 @@ public struct Endpoint<Response: Decodable & Sendable>: Sendable {
     public let auth: AuthRequirement
     /// nil 이면 세션 전역 설정을 따른다.
     public let timeout: TimeInterval?
+    /// 일시 장애(408·5xx·전송 실패)에 자동 재시도해도 되는가. 기본은 `true`(메서드 기준 정책을 따른다).
+    ///
+    /// 멱등 메서드라도 **두 번째 시도의 결과가 첫 번째와 다르게 보이는** 요청은 `false` 로 둔다.
+    /// 예: 회원 탈퇴(`DELETE /users/me`) — 서버가 지운 뒤 응답만 타임아웃되면, 재시도가 401 을 받아
+    /// 성공한 탈퇴를 "실패" 로 보여 준다.
+    public let isRetryable: Bool
 
     public init(
         path: String,
@@ -60,7 +66,8 @@ public struct Endpoint<Response: Decodable & Sendable>: Sendable {
         headers: [String: String] = [:],
         body: HTTPBody? = nil,
         auth: AuthRequirement = .full,
-        timeout: TimeInterval? = nil
+        timeout: TimeInterval? = nil,
+        isRetryable: Bool = true
     ) {
         self.path = path
         self.method = method
@@ -69,6 +76,7 @@ public struct Endpoint<Response: Decodable & Sendable>: Sendable {
         self.body = body
         self.auth = auth
         self.timeout = timeout
+        self.isRetryable = isRetryable
     }
 }
 
@@ -109,7 +117,8 @@ public extension Endpoint {
             headers: headers,
             body: body,
             auth: auth,
-            timeout: timeout
+            timeout: timeout,
+            isRetryable: isRetryable
         ))
     }
 }

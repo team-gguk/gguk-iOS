@@ -1,5 +1,6 @@
 import DesignSystem
 import FeatureOnboarding
+import RoomCreationUI
 import SwiftUI
 
 @main
@@ -25,7 +26,12 @@ struct MINOApp: App {
                 // 콜드 런치로 들어온 URL 도 SwiftUI 가 여기로 넘겨준다.
                 // ⚠️ `SceneDelegate` 에 `scene(_:openURLContexts:)` 를 구현하면 이 modifier 가
                 //    조용히 안 불린다 — SwiftUI 가 URL 전달을 그쪽에 넘기기 때문.
-                .onOpenURL { url in app.handle(url) }
+                .onOpenURL { url in
+                    // 카카오톡에서 로그인을 마치고 돌아온 URL 은 SDK 몫이다. 딥링크 파서로 보내면
+                    // "해석하지 못한 딥링크"로 버려져 로그인이 끝나지 않는다.
+                    if KakaoLogin.handle(url) { return }
+                    app.handle(url)
+                }
         }
     }
 }
@@ -41,6 +47,7 @@ struct RootView: View {
             // 화면이 갈려도 살아남아야 한다(`AppLaunchState.notice` 는 스플래시에서만 그려진다).
             .overlay(alignment: .bottom) { inviteNotice }
             .animation(.easeInOut(duration: 0.2), value: coordinator.inviteNotice)
+            .inviteJoinGateSheet(coordinator.inviteJoinGate)
             // 진입 단계와 무관하게 관찰한다 — `didBecomeActive` 가 스스로 `.main` 을 가드한다.
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active { coordinator.didBecomeActive() }
@@ -125,7 +132,7 @@ private struct OnboardingHost: View {
 
     var body: some View {
         if let onboarding {
-            ProfileSetupView(coordinator: onboarding)
+            LoginChoiceView(coordinator: onboarding)
         } else {
             // 직전 화면과 같은 스플래시라 이 한 프레임이 눈에 띄지 않는다.
             LaunchSplashView()

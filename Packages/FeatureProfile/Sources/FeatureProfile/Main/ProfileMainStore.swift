@@ -17,6 +17,12 @@ public enum ProfileMainDialog: Equatable, Identifiable, Sendable {
     public var id: Self { self }
 }
 
+public enum ProfileMainToast: Equatable, Sendable {
+    case signedIn
+    case signedOut
+    case withdrawn
+}
+
 public struct ProfileMainState: Equatable {
     /// 아직 한 번도 못 읽었으면 비어 있다. 화면의 나머지(앱 설정·서비스 정보)는 프로필과 무관하게 그린다.
     public var nickname: String
@@ -36,6 +42,13 @@ public struct ProfileMainState: Equatable {
     public var isNotificationBusy: Bool
     public var isLocationBusy: Bool
     public var dialog: ProfileMainDialog?
+    public var account: ProfileAccount?
+    public var isLoginSheetPresented: Bool
+    public var isSigningIn: Bool
+    public var toast: ProfileMainToast?
+    public var toastID: Int
+
+    public var isSignedIn: Bool { account != nil }
 
     /// 마지막으로 알던 프로필로 첫 화면을 채운다 — 없으면(이번 실행의 첫 조회 전) 빈 값이다.
     ///
@@ -44,7 +57,7 @@ public struct ProfileMainState: Equatable {
     ///
     /// > 스위치(``isNotificationOn``·``isLocationOn``)는 여기서 채우지 않는다 — 스펙이 "로컬 캐시가
     /// > 아니라 진입·복귀마다 재조회" 를 명시한다(FR-009). 프로필에는 그런 요구가 없다.
-    public init(profile: Profile? = nil) {
+    public init(profile: Profile? = nil, account: ProfileAccount? = nil) {
         self.nickname = profile?.nickname ?? ""
         self.avatarColor = profile?.avatarColor
         self.isNotificationOn = false
@@ -52,6 +65,11 @@ public struct ProfileMainState: Equatable {
         self.isNotificationBusy = false
         self.isLocationBusy = false
         self.dialog = nil
+        self.account = account
+        self.isLoginSheetPresented = false
+        self.isSigningIn = false
+        self.toast = nil
+        self.toastID = 0
     }
 }
 
@@ -83,6 +101,19 @@ public enum ProfileMainAction: Equatable {
     case tapEditProfile
     case tapTerms
     case tapAppReview
+
+    case accountChanged(ProfileAccount)
+    case tapLoginBanner
+    case dismissLoginSheet
+    case selectLoginProvider(SocialProvider)
+    case signedIn(ProfileAccount)
+    case signInCancelled
+    case signInFailed
+    case signedOut
+    case withdrawn
+    case dismissToast(Int)
+
+    case tapAccountInfo
 }
 
 public enum ProfileMainNav: Equatable, Sendable {
@@ -94,6 +125,7 @@ public enum ProfileMainNav: Equatable, Sendable {
     case pushProfileSetup
     case openURL(URL)
     case openSystemSettings
+    case pushAccountInfo(ProfileAccount)
 }
 
 public typealias ProfileMainStore = Store<ProfileMainState, ProfileMainAction, ProfileMainNav>
@@ -101,7 +133,8 @@ public typealias ProfileMainStore = Store<ProfileMainState, ProfileMainAction, P
 public func profileMainReducer(
     fetchProfile: FetchProfileUseCase,
     notification: NotificationSettingUseCase,
-    location: LocationSettingUseCase
+    location: LocationSettingUseCase,
+    signIn: SocialSignInUseCase
 ) -> (inout ProfileMainState, ProfileMainAction) -> Effect<ProfileMainAction, ProfileMainNav> {
     { state, action in
         switch action {
@@ -119,6 +152,7 @@ public func profileMainReducer(
         case .profileLoaded(let profile):
             state.nickname = profile.nickname
             state.avatarColor = profile.avatarColor
+            state.account = ProfileAccount(profile: profile)
             return .none
 
         // **마지막으로 읽은 값을 지우지 않는다.** 재조회는 복귀할 때마다 일어나므로 이 경로는
@@ -209,6 +243,76 @@ public func profileMainReducer(
 
         case .tapAppReview:
             return .navigate(.openURL(ProfileServiceLinks.appReview))
+
+        case .tapLoginBanner:
+            guard !state.isSignedIn else { return .none }
+            state.isLoginSheetPresented = true
+            return .none
+
+        case .dismissLoginSheet:
+            state.isLoginSheetPresented = false
+            return .none
+
+        case .selectLoginProvider(let provider):
+            guard !state.isSigningIn else { return .none }
+            state.isSigningIn = true
+            return .run { send in
+                do {
+                    let profile: Profile
+                    switch try await signIn.execute(provider: provider) {
+                    case .existingMember(let member): profile = member
+                    case .newMember: profile = try await fetchProfile.execute()
+                    }
+                    guard let account = ProfileAccount(profile: profile) else {
+                        send(.signInFailed)
+                        return
+                    }
+                    send(.signedIn(account))
+                } catch is CancellationError {
+                    return
+                } catch DomainError.signInCancelled {
+                    send(.signInCancelled)
+                } catch {
+                    send(.signInFailed)
+                }
+            }
+
+        case .accountChanged(let account):
+            state.account = account
+            return .none
+
+        case .signedIn(let account):
+            state.isSigningIn = false
+            state.isLoginSheetPresented = false
+            state.account = account
+            state.toastID += 1
+            state.toast = .signedIn
+            return .none
+
+        case .signInCancelled, .signInFailed:
+            state.isSigningIn = false
+            return .none
+
+        case .signedOut:
+            state.account = nil
+            state.toastID += 1
+            state.toast = .signedOut
+            return .none
+
+        case .withdrawn:
+            state.account = nil
+            state.toastID += 1
+            state.toast = .withdrawn
+            return .none
+
+        case .dismissToast(let id):
+            guard id == state.toastID else { return .none }
+            state.toast = nil
+            return .none
+
+        case .tapAccountInfo:
+            guard let account = state.account else { return .none }
+            return .navigate(.pushAccountInfo(account))
         }
     }
 }

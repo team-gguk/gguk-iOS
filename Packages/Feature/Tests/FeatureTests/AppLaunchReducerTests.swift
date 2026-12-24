@@ -3,32 +3,29 @@ import Domain
 import MVITestSupport
 @testable import Feature
 
-private struct CancellingEnsureSession: EnsureSessionUseCase {
-    func execute() async throws -> UserSession { throw CancellationError() }
+private struct CancellingRestoreSession: RestoreSessionUseCase {
+    func execute() async throws -> Bool { throw CancellationError() }
 }
 
-private struct StubEnsureSession: EnsureSessionUseCase {
-    var result: Result<UserSession, DomainError> = .success(UserSession(userID: "uid-1"))
-    func execute() async throws -> UserSession {
-        switch result {
-        case .success(let session): return session
-        case .failure(let error): throw error
-        }
+private struct StubRestoreSession: RestoreSessionUseCase {
+    var result: Result<Bool, DomainError> = .success(true)
+    func execute() async throws -> Bool {
+        try result.get()
     }
 }
 
 /// 첫 호출만 실패시키는 세션 확보. 자동 재시도가 복구까지 이어지는지 보려면
 /// "실패 → 성공"으로 갈리는 창구가 필요하다.
-private final class FailingOnceEnsureSession: EnsureSessionUseCase, @unchecked Sendable {
+private final class FailingOnceRestoreSession: RestoreSessionUseCase, @unchecked Sendable {
     private var attempts = 0
     private let error: DomainError
 
     init(error: DomainError) { self.error = error }
 
-    func execute() async throws -> UserSession {
+    func execute() async throws -> Bool {
         attempts += 1
         if attempts == 1 { throw error }
-        return UserSession(userID: "uid-1")
+        return true
     }
 }
 
@@ -53,13 +50,13 @@ struct AppLaunchReducerTests {
     )
 
     private func makeStore(
-        ensureSession: EnsureSessionUseCase = StubEnsureSession(),
+        restoreSession: RestoreSessionUseCase = StubRestoreSession(),
         fetchProfile: FetchProfileUseCase = StubFetchProfile(),
         state: AppLaunchState = AppLaunchState()
     ) -> TestStore<AppLaunchState, AppLaunchAction, Never> {
         TestStore(
             state,
-            reduce: appLaunchReducer(ensureSession: ensureSession, fetchProfile: fetchProfile, timing: Self.instant)
+            reduce: appLaunchReducer(restoreSession: restoreSession, fetchProfile: fetchProfile, timing: Self.instant)
         )
     }
 
@@ -72,6 +69,16 @@ struct AppLaunchReducerTests {
 
         await store.send(.start) { $0.phase = .loading }
         await store.receive(.sessionReady(needsOnboarding: false)) { $0.phase = .main }
+
+        store.finish()
+    }
+
+    @Test("L2 — 복원할 세션이 없으면 프로필을 묻지 않고 로그인 화면으로 간다")
+    func start_noSession_goesToOnboarding() async {
+        let store = makeStore(restoreSession: StubRestoreSession(result: .success(false)), fetchProfile: Self.unregistered)
+
+        await store.send(.start) { $0.phase = .loading }
+        await store.receive(.sessionReady(needsOnboarding: true)) { $0.phase = .onboarding }
 
         store.finish()
     }
@@ -129,7 +136,7 @@ struct AppLaunchReducerTests {
     // 연결 문제만 "연결을 확인해주세요"로 안내한다 — 나머지는 사용자가 손댈 게 없다.
     @Test("L2 — 네트워크 단절은 네트워크 스낵바로 간다")
     func networkFailure_showsNetworkNotice() async {
-        let store = makeStore(ensureSession: StubEnsureSession(result: .failure(.networkUnavailable)))
+        let store = makeStore(restoreSession: StubRestoreSession(result: .failure(.networkUnavailable)))
 
         await store.send(.start) { $0.phase = .loading }
         await store.receive(.sessionFailed(.networkError)) {
@@ -178,7 +185,7 @@ struct AppLaunchReducerTests {
     // 시안에 재시도 버튼이 없다. 사용자가 아무것도 하지 않아도 복구되어야 한다.
     @Test("L2 — 자동 재시도가 성공하면 사용자 조작 없이 진입한다")
     func autoRetry_recovers() async {
-        let store = makeStore(ensureSession: FailingOnceEnsureSession(error: .networkUnavailable))
+        let store = makeStore(restoreSession: FailingOnceRestoreSession(error: .networkUnavailable))
 
         await store.send(.start) { $0.phase = .loading }
         await store.receive(.sessionFailed(.networkError)) {
@@ -234,7 +241,7 @@ struct AppLaunchReducerTests {
     // 취소를 실패로 흡수하면 이미 화면을 벗어난 뒤에 스낵바가 뜬다 — 오지 않은 오류가 된다.
     @Test("L2 — 취소는 실패로 뒤집히지 않는다")
     func cancellation_doesNotBecomeFailure() async {
-        let store = makeStore(ensureSession: CancellingEnsureSession())
+        let store = makeStore(restoreSession: CancellingRestoreSession())
 
         await store.send(.start) { $0.phase = .loading }   // 이후 아무 action 도 오지 않는다
 
@@ -249,6 +256,33 @@ struct AppLaunchReducerTests {
         await store.send(.onboardingFinished) { $0.phase = .main }
 
         store.finish()   // 미처리 effect 가 있으면 여기서 실패한다
+    }
+
+    @Test("L1 — 메인에서 세션이 끝나면 로그인 화면(온보딩)으로 돌아간다")
+    func sessionEnded_fromMain_goesToOnboarding() async {
+        let store = makeStore(state: AppLaunchState(phase: .main))
+
+        await store.send(.sessionEnded) { $0.phase = .onboarding }
+
+        store.finish()
+    }
+
+    @Test("L1 — 스플래시에서는 세션 종료를 무시한다(재시도가 같은 결론에 닿는다)")
+    func sessionEnded_whileLoading_isIgnored() async {
+        let store = makeStore(state: AppLaunchState(phase: .loading))
+
+        await store.send(.sessionEnded)
+
+        store.finish()
+    }
+
+    @Test("L1 — 온보딩에서는 세션 종료를 무시한다(이미 로그인 화면이다)")
+    func sessionEnded_whileOnboarding_isIgnored() async {
+        let store = makeStore(state: AppLaunchState(phase: .onboarding))
+
+        await store.send(.sessionEnded)
+
+        store.finish()
     }
 
     // 재설치 재현: 익명 세션은 Keychain 에 남아 같은 uid 로 돌아오고 로컬 플래그만 사라진다.

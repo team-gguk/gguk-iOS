@@ -81,7 +81,7 @@ Mash-Up MINO 팀의 iOS 앱입니다. SwiftUI 위에 **Clean Architecture** 구�
 ---
 
 <div align="center">
-  <a href="https://hits.sh/github.com/mash-up-kr/Team-MINO-iOS/">
-    <img src="https://hits.sh/github.com/mash-up-kr/Team-MINO-iOS.svg" alt="Hits">
+  <a href="https://hits.sh/github.com/team-gguk/gguk-iOS/">
+    <img src="https://hits.sh/github.com/team-gguk/gguk-iOS.svg" alt="Hits">
   </a>
 </div>

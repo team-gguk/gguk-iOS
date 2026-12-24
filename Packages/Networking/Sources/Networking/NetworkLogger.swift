@@ -35,7 +35,8 @@ struct NetworkLogger: EventMonitor {
 
         #if DEBUG
         if let data = response.data, !data.isEmpty {
-            metadata["body"] = String(decoding: data.prefix(2048), as: UTF8.self)
+            // 인증 응답에는 토큰 쌍이 실린다 — 필드 값을 가린 뒤 남긴다.
+            metadata["body"] = LogRedaction.preview(data, limit: 2048)
         }
         #endif
 

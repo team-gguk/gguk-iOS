@@ -15,7 +15,8 @@ struct ProfileMainReducerTests {
             reduce: profileMainReducer(
                 fetchProfile: fetchProfile,
                 notification: notification,
-                location: location
+                location: location,
+                signIn: StubSocialSignIn()
             )
         )
     }

@@ -16,6 +16,11 @@ struct ProfileMainContentView: View {
         ScrollView {
             VStack(spacing: 0) {
                 profileSummary
+                if !state.isSignedIn {
+                    loginBanner
+                        .padding(.horizontal, Metric.hPadding)
+                        .padding(.bottom, Metric.sectionGap)
+                }
                 // 섹션을 가르는 12pt 띠. 화면 폭을 꽉 채우므로 좌우 여백 바깥에 둔다.
                 Color.mhBackgroundNormalAlternative
                     .frame(height: Metric.bandHeight)
@@ -77,10 +82,39 @@ struct ProfileMainContentView: View {
         .accessibilityIdentifier("ProfileMain.editProfile")
     }
 
+    // Figma `Account Card / 비회원 (NEW)` — 오른쪽 "로그인" 버튼이 로그인 진입점이다.
+    private var loginBanner: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("로그인하면 장소가 사라지지 않아요")
+                    .mhTypography(.label1NormalBold)
+                    .foregroundStyle(Color.mhLabelNormal)
+                Text("앱을 지우거나 기기를 바꿔도 그대로예요")
+                    .mhTypography(.caption1Medium)
+                    .foregroundStyle(Color.mhLabelNeutral)
+            }
+            Spacer(minLength: 0)
+            MHButton("로그인", size: .small) { send(.tapLoginBanner) }
+                .accessibilityIdentifier("ProfileMain.loginBanner")
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.mhBackgroundNormalAlternative)
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+    }
+
     // MARK: - 앱 설정 · 서비스 정보
 
     private var settings: some View {
         VStack(alignment: .leading, spacing: 0) {
+            if state.isSignedIn {
+                sectionTitle("계정")
+                linkRow("계정 정보", identifier: "ProfileMain.accountInfo") { send(.tapAccountInfo) }
+                    .padding(.top, Metric.titleToRowGap)
+                Color.mhLineNormalAlternative
+                    .frame(height: Metric.dividerHeight)
+                    .padding(.vertical, Metric.sectionGap)
+            }
             sectionTitle("앱 설정")
 
             VStack(spacing: Metric.rowGap) {

@@ -89,6 +89,7 @@ final class ShareViewController: UIViewController {
             handle: { [weak self] nav in
                 switch nav {
                 case .dismiss: self?.close()
+                case .createSharedRoom: break
                 }
             }
         )

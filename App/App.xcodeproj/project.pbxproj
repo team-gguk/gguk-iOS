@@ -11,6 +11,9 @@
 		FB000000000000000000001B /* FirebaseCrashlytics in Frameworks */ = {isa = PBXBuildFile; productRef = FB000000000000000000000B /* FirebaseCrashlytics */; };
 		FB000000000000000000001C /* FirebaseMessaging in Frameworks */ = {isa = PBXBuildFile; productRef = FB000000000000000000000C /* FirebaseMessaging */; };
 		FB000000000000000000001D /* FirebaseAuth in Frameworks */ = {isa = PBXBuildFile; productRef = FB000000000000000000000D /* FirebaseAuth */; };
+		KA100000000000000000001A /* KakaoSDKCommon in Frameworks */ = {isa = PBXBuildFile; productRef = KA100000000000000000000A /* KakaoSDKCommon */; };
+		KA100000000000000000001B /* KakaoSDKAuth in Frameworks */ = {isa = PBXBuildFile; productRef = KA100000000000000000000B /* KakaoSDKAuth */; };
+		KA100000000000000000001C /* KakaoSDKUser in Frameworks */ = {isa = PBXBuildFile; productRef = KA100000000000000000000C /* KakaoSDKUser */; };
 		FB000000000000000000002B /* GoogleService-Info.plist in Resources */ = {isa = PBXBuildFile; fileRef = FB000000000000000000002A /* GoogleService-Info.plist */; };
 		1ABB0F369E27B809796ECB62 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 4B8003BACE60BD969B4B0C47 /* Assets.xcassets */; };
 		5C1000000000000000000002 /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 5C1000000000000000000001 /* LaunchScreen.storyboard */; };
@@ -32,7 +35,11 @@
 		D3595F6B764F0A8C5C5B394C /* DesignSystem in Frameworks */ = {isa = PBXBuildFile; productRef = 069920554A729CBEA8A1355E /* DesignSystem */; };
 		EF181DA0B0BF234230F6166A /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7D5B97B3011ED2B8B8D6A82 /* SceneDelegate.swift */; };
 		F020EE47FD9AFF29CB232A2C /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3698F892C87398A1AB1FF12E /* AppDelegate.swift */; };
-		AU10000000000000000000B1 /* FirebaseAuthRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = AU10000000000000000000F1 /* FirebaseAuthRepository.swift */; };
+		AU100000000000000000C4B1 /* AppleCredentialProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = AU100000000000000000C4F1 /* AppleCredentialProvider.swift */; };
+		KA10000000000000000000B1 /* KakaoCredentialProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = KA10000000000000000000F1 /* KakaoCredentialProvider.swift */; };
+		KA10000000000000000000B2 /* KakaoLogin.swift in Sources */ = {isa = PBXBuildFile; fileRef = KA10000000000000000000F2 /* KakaoLogin.swift */; };
+		AU100000000000000000C5B1 /* SocialCredentialRepositoryImpl.swift in Sources */ = {isa = PBXBuildFile; fileRef = AU100000000000000000C5F1 /* SocialCredentialRepositoryImpl.swift */; };
+		AU100000000000000000C6B1 /* FirebaseLegacyTokenReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = AU100000000000000000C6F1 /* FirebaseLegacyTokenReader.swift */; };
 		PE10000000000000000000B1 /* SystemPermissionRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = PE10000000000000000000F1 /* SystemPermissionRepository.swift */; };
 		PE10000000000000000000B2 /* RemoteNotificationRegistrationRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = PE10000000000000000000F2 /* RemoteNotificationRegistrationRepository.swift */; };
 		PU10000000000000000000B1 /* FCMPushTokenProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = PU10000000000000000000F1 /* FCMPushTokenProvider.swift */; };
@@ -41,12 +48,11 @@
 		PU10000000000000000000B5 /* PushRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = PU10000000000000000000F5 /* PushRouter.swift */; };
 		PU10000000000000000000B6 /* PendingHandoff.swift in Sources */ = {isa = PBXBuildFile; fileRef = PU10000000000000000000F6 /* PendingHandoff.swift */; };
 		LO10000000000000000000B1 /* SystemCurrentLocationRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = LO10000000000000000000F1 /* SystemCurrentLocationRepository.swift */; };
-		AU10000000000000000000B2 /* FirebaseAuthTokenProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = AU10000000000000000000F2 /* FirebaseAuthTokenProvider.swift */; };
 		LA10000000000000000000B1 /* LaunchSplashView.swift in Sources */ = {isa = PBXBuildFile; fileRef = LA10000000000000000000F1 /* LaunchSplashView.swift */; };
 		F12A80D53AF08C9E442B7395 /* AppDependencies.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6E10081ACCCE1687F63903A /* AppDependencies.swift */; };
 		AU10000000000000000000B3 /* FirebaseSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = AU10000000000000000000F3 /* FirebaseSession.swift */; };
+		5E1000000000000000000FA1 /* FirebaseLegacyTokenReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = AU100000000000000000C6F1 /* FirebaseLegacyTokenReader.swift */; };
 		5E100000000000000000001A /* FirebaseSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = AU10000000000000000000F3 /* FirebaseSession.swift */; };
-		5E100000000000000000001B /* FirebaseAuthTokenProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = AU10000000000000000000F2 /* FirebaseAuthTokenProvider.swift */; };
 		5E100000000000000000001C /* GoogleService-Info.plist in Resources */ = {isa = PBXBuildFile; fileRef = FB000000000000000000002A /* GoogleService-Info.plist */; };
 		5E1000000000000000000021 /* Domain in Frameworks */ = {isa = PBXBuildFile; productRef = 5E1000000000000000000020 /* Domain */; };
 		5E1000000000000000000023 /* Data in Frameworks */ = {isa = PBXBuildFile; productRef = 5E1000000000000000000022 /* Data */; };
@@ -71,7 +77,11 @@
 		35D426C5753A372F270C6E9D /* Networking */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Networking; path = ../Packages/Networking; sourceTree = SOURCE_ROOT; };
 		FAB1000000000000000000F1 /* Logging */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Logging; path = ../Packages/Logging; sourceTree = SOURCE_ROOT; };
 		3698F892C87398A1AB1FF12E /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
-		AU10000000000000000000F1 /* FirebaseAuthRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirebaseAuthRepository.swift; sourceTree = "<group>"; };
+		AU100000000000000000C4F1 /* AppleCredentialProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleCredentialProvider.swift; sourceTree = "<group>"; };
+		KA10000000000000000000F1 /* KakaoCredentialProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KakaoCredentialProvider.swift; sourceTree = "<group>"; };
+		KA10000000000000000000F2 /* KakaoLogin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KakaoLogin.swift; sourceTree = "<group>"; };
+		AU100000000000000000C5F1 /* SocialCredentialRepositoryImpl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SocialCredentialRepositoryImpl.swift; sourceTree = "<group>"; };
+		AU100000000000000000C6F1 /* FirebaseLegacyTokenReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirebaseLegacyTokenReader.swift; sourceTree = "<group>"; };
 		PE10000000000000000000F1 /* SystemPermissionRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemPermissionRepository.swift; sourceTree = "<group>"; };
 		PE10000000000000000000F2 /* RemoteNotificationRegistrationRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteNotificationRegistrationRepository.swift; sourceTree = "<group>"; };
 		PU10000000000000000000F1 /* FCMPushTokenProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FCMPushTokenProvider.swift; sourceTree = "<group>"; };
@@ -80,7 +90,6 @@
 		PU10000000000000000000F5 /* PushRouter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushRouter.swift; sourceTree = "<group>"; };
 		PU10000000000000000000F6 /* PendingHandoff.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PendingHandoff.swift; sourceTree = "<group>"; };
 		LO10000000000000000000F1 /* SystemCurrentLocationRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemCurrentLocationRepository.swift; sourceTree = "<group>"; };
-		AU10000000000000000000F2 /* FirebaseAuthTokenProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirebaseAuthTokenProvider.swift; sourceTree = "<group>"; };
 		LA10000000000000000000F1 /* LaunchSplashView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchSplashView.swift; sourceTree = "<group>"; };
 		49D88A349FD70A9153DD2C03 /* Mino-iOS.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Mino-iOS.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		4B8003BACE60BD969B4B0C47 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -176,6 +185,9 @@
 				FB000000000000000000001B /* FirebaseCrashlytics in Frameworks */,
 				FB000000000000000000001C /* FirebaseMessaging in Frameworks */,
 				FB000000000000000000001D /* FirebaseAuth in Frameworks */,
+				KA100000000000000000001A /* KakaoSDKCommon in Frameworks */,
+				KA100000000000000000001B /* KakaoSDKAuth in Frameworks */,
+				KA100000000000000000001C /* KakaoSDKUser in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -223,8 +235,11 @@
 		AU10000000000000000000G1 /* Auth */ = {
 			isa = PBXGroup;
 			children = (
-				AU10000000000000000000F1 /* FirebaseAuthRepository.swift */,
-				AU10000000000000000000F2 /* FirebaseAuthTokenProvider.swift */,
+				AU100000000000000000C6F1 /* FirebaseLegacyTokenReader.swift */,
+				AU100000000000000000C5F1 /* SocialCredentialRepositoryImpl.swift */,
+				AU100000000000000000C4F1 /* AppleCredentialProvider.swift */,
+				KA10000000000000000000F1 /* KakaoCredentialProvider.swift */,
+				KA10000000000000000000F2 /* KakaoLogin.swift */,
 				AU10000000000000000000F3 /* FirebaseSession.swift */,
 			);
 			path = Auth;
@@ -419,6 +434,9 @@
 				FB000000000000000000000B /* FirebaseCrashlytics */,
 				FB000000000000000000000C /* FirebaseMessaging */,
 				FB000000000000000000000D /* FirebaseAuth */,
+				KA100000000000000000000A /* KakaoSDKCommon */,
+				KA100000000000000000000B /* KakaoSDKAuth */,
+				KA100000000000000000000C /* KakaoSDKUser */,
 			);
 			productName = App;
 			productReference = 49D88A349FD70A9153DD2C03 /* Mino-iOS.app */;
@@ -503,6 +521,7 @@
 			mainGroup = 4102E3E068508DD683953C7D;
 			packageReferences = (
 				FB0000000000000000000001 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */,
+				KA1000000000000000000001 /* XCRemoteSwiftPackageReference "kakao-ios-sdk" */,
 			);
 			projectDirPath = "";
 			projectRoot = "";
@@ -546,7 +565,11 @@
 				F12A80D53AF08C9E442B7395 /* AppDependencies.swift in Sources */,
 				F020EE47FD9AFF29CB232A2C /* AppDelegate.swift in Sources */,
 				EF181DA0B0BF234230F6166A /* SceneDelegate.swift in Sources */,
-				AU10000000000000000000B1 /* FirebaseAuthRepository.swift in Sources */,
+				AU100000000000000000C6B1 /* FirebaseLegacyTokenReader.swift in Sources */,
+				AU100000000000000000C5B1 /* SocialCredentialRepositoryImpl.swift in Sources */,
+				AU100000000000000000C4B1 /* AppleCredentialProvider.swift in Sources */,
+				KA10000000000000000000B1 /* KakaoCredentialProvider.swift in Sources */,
+				KA10000000000000000000B2 /* KakaoLogin.swift in Sources */,
 				PE10000000000000000000B1 /* SystemPermissionRepository.swift in Sources */,
 				PE10000000000000000000B2 /* RemoteNotificationRegistrationRepository.swift in Sources */,
 				PU10000000000000000000B1 /* FCMPushTokenProvider.swift in Sources */,
@@ -555,7 +578,6 @@
 				PU10000000000000000000B5 /* PushRouter.swift in Sources */,
 				PU10000000000000000000B6 /* PendingHandoff.swift in Sources */,
 				LO10000000000000000000B1 /* SystemCurrentLocationRepository.swift in Sources */,
-				AU10000000000000000000B2 /* FirebaseAuthTokenProvider.swift in Sources */,
 				AU10000000000000000000B3 /* FirebaseSession.swift in Sources */,
 				LA10000000000000000000B1 /* LaunchSplashView.swift in Sources */,
 			);
@@ -566,8 +588,8 @@
 			buildActionMask = 2147483647;
 			files = (
 				5E100000000000000000000A /* ShareViewController.swift in Sources */,
-				5E100000000000000000001B /* FirebaseAuthTokenProvider.swift in Sources */,
 				5E100000000000000000001A /* FirebaseSession.swift in Sources */,
+				5E1000000000000000000FA1 /* FirebaseLegacyTokenReader.swift in Sources */,
 				5E100000000000000000001E /* SavePostRoomMapping.swift in Sources */,
 				5E1000000000000000000030 /* ShareExtensionDependencies.swift in Sources */,
 			);
@@ -590,7 +612,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
-				DEVELOPMENT_TEAM = D2DRA3F792;
+				DEVELOPMENT_TEAM = 64JN25L784;
 				CODE_SIGN_ENTITLEMENTS = App.entitlements;
 				INFOPLIST_FILE = Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -637,7 +659,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 4;
+				CURRENT_PROJECT_VERSION = 5;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -650,7 +672,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 1.0.4;
+				MARKETING_VERSION = 1.1.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "Mino-iOS";
@@ -668,7 +690,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
-				DEVELOPMENT_TEAM = D2DRA3F792;
+				DEVELOPMENT_TEAM = 64JN25L784;
 				CODE_SIGN_ENTITLEMENTS = App.entitlements;
 				INFOPLIST_FILE = Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -715,7 +737,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 4;
+				CURRENT_PROJECT_VERSION = 5;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
@@ -734,7 +756,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 1.0.4;
+				MARKETING_VERSION = 1.1.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -751,7 +773,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_IDENTITY = "iPhone Developer";
-				DEVELOPMENT_TEAM = D2DRA3F792;
+				DEVELOPMENT_TEAM = 64JN25L784;
 				CODE_SIGN_ENTITLEMENTS = ShareExtension/ShareExtension.entitlements;
 				INFOPLIST_FILE = ShareExtension/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -759,7 +781,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.mashup.teamMino.ShareExtension;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.mashup.teamMino.share-extension";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
@@ -771,7 +793,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_IDENTITY = "iPhone Developer";
-				DEVELOPMENT_TEAM = D2DRA3F792;
+				DEVELOPMENT_TEAM = 64JN25L784;
 				CODE_SIGN_ENTITLEMENTS = ShareExtension/ShareExtension.entitlements;
 				INFOPLIST_FILE = ShareExtension/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -779,7 +801,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.mashup.teamMino.ShareExtension;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.mashup.teamMino.share-extension";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
@@ -791,14 +813,14 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_IDENTITY = "iPhone Developer";
-				DEVELOPMENT_TEAM = D2DRA3F792;
+				DEVELOPMENT_TEAM = 64JN25L784;
 				INFOPLIST_FILE = NotificationService/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.mashup.teamMino.NotificationService;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.mashup.teamMino.notification-service";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
@@ -810,14 +832,14 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_IDENTITY = "iPhone Developer";
-				DEVELOPMENT_TEAM = D2DRA3F792;
+				DEVELOPMENT_TEAM = 64JN25L784;
 				INFOPLIST_FILE = NotificationService/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.mashup.teamMino.NotificationService;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.mashup.teamMino.notification-service";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
@@ -873,6 +895,14 @@
 			requirement = {
 				kind = exactVersion;
 				version = 12.18.0;
+			};
+		};
+		KA1000000000000000000001 /* XCRemoteSwiftPackageReference "kakao-ios-sdk" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/kakao/kakao-ios-sdk";
+			requirement = {
+				kind = exactVersion;
+				version = 2.30.0;
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */
@@ -991,6 +1021,21 @@
 			isa = XCSwiftPackageProductDependency;
 			package = FB0000000000000000000001 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
 			productName = FirebaseMessaging;
+		};
+		KA100000000000000000000A /* KakaoSDKCommon */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = KA1000000000000000000001 /* XCRemoteSwiftPackageReference "kakao-ios-sdk" */;
+			productName = KakaoSDKCommon;
+		};
+		KA100000000000000000000B /* KakaoSDKAuth */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = KA1000000000000000000001 /* XCRemoteSwiftPackageReference "kakao-ios-sdk" */;
+			productName = KakaoSDKAuth;
+		};
+		KA100000000000000000000C /* KakaoSDKUser */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = KA1000000000000000000001 /* XCRemoteSwiftPackageReference "kakao-ios-sdk" */;
+			productName = KakaoSDKUser;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

@@ -18,11 +18,12 @@ let package = Package(
         .package(path: "../RoomShareUI"),
         .package(path: "../ProfileSetupUI"),
         .package(path: "../PlaceDetailUI"),
+        .package(path: "../LoginSheetUI"),
     ],
     targets: [
         .target(
             name: "FeatureArchive",
-            dependencies: ["FlowCoordination", "DesignSystem", "MVI", "Domain", "Core", "RoomCreationUI", "PlaceMapUI", "RoomShareUI", "ProfileSetupUI", "PlaceDetailUI"]
+            dependencies: ["FlowCoordination", "DesignSystem", "MVI", "Domain", "Core", "RoomCreationUI", "PlaceMapUI", "RoomShareUI", "ProfileSetupUI", "PlaceDetailUI", "LoginSheetUI"]
         ),
         .testTarget(
             name: "FeatureArchiveTests",

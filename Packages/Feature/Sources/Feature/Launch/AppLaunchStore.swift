@@ -85,6 +85,8 @@ public enum AppLaunchAction: Equatable {
     case sessionFailed(AppLaunchState.Notice)   // Response Action (실패)
     case retryNow                               // 백오프 뒤 자동 재시도
     case onboardingFinished
+    /// 메인에서 쓰던 세션이 끝났다(로그아웃·탈퇴·갱신 최종 실패). 로그인 화면으로 되돌린다.
+    case sessionEnded
 }
 
 /// 화면 전환이 `phase` 로 표현되므로 이 flow 에는 navigation 채널이 없다.
@@ -93,7 +95,7 @@ public typealias AppLaunchStore = Store<AppLaunchState, AppLaunchAction, Never>
 
 /// 순수 reduce. 의존성(UseCase)은 `Effect.run` 안에서만 쓴다.
 public func appLaunchReducer(
-    ensureSession: EnsureSessionUseCase,
+    restoreSession: RestoreSessionUseCase,
     fetchProfile: FetchProfileUseCase,
     timing: AppLaunchTiming = .default
 ) -> (inout AppLaunchState, AppLaunchAction) -> Effect<AppLaunchAction, Never> {
@@ -102,7 +104,7 @@ public func appLaunchReducer(
         case .start:
             guard state.phase == .idle else { return .none }
             state.phase = .loading
-            return establishSession(ensureSession, fetchProfile, timing)
+            return establishSession(restoreSession, fetchProfile, timing)
 
         case .attemptIsSlow:
             guard state.phase == .loading else { return .none }
@@ -140,12 +142,22 @@ public func appLaunchReducer(
         case .retryNow:
             guard state.phase == .loading else { return .none }
             state.notice = nil                  // 다시 시도하는 동안은 안내를 지운다
-            return establishSession(ensureSession, fetchProfile, timing)
+            return establishSession(restoreSession, fetchProfile, timing)
 
         // 기록할 것이 없다. 온보딩을 마쳤다는 사실은 **서버에 회원이 생긴 것** 그 자체이고,
         // 다음 실행은 그걸 `GET /me` 로 다시 확인한다.
         case .onboardingFinished:
             state.phase = .main
+            return .none
+
+        // 위키 「계정 이전과 중복 장소 처리」(2026-12-15) — 세션을 최종적으로 잃으면 로그인 또는
+        // 둘러보기를 다시 고르게 한다. 메인에서만 받는다: 스플래시는 재시도가 같은 결론(온보딩)에
+        // 닿고, 온보딩은 이미 그 화면이다.
+        case .sessionEnded:
+            guard state.phase == .main else { return .none }
+            state.phase = .onboarding
+            state.isSlow = false
+            state.notice = nil
             return .none
         }
     }
@@ -161,7 +173,7 @@ public func appLaunchReducer(
 ///
 /// 대가는 앱 시작마다 네트워크 1회다. 실패는 스낵바와 자동 재시도가 받는다.
 private func establishSession(
-    _ ensureSession: EnsureSessionUseCase,
+    _ restoreSession: RestoreSessionUseCase,
     _ fetchProfile: FetchProfileUseCase,
     _ timing: AppLaunchTiming
 ) -> Effect<AppLaunchAction, Never> {
@@ -179,7 +191,10 @@ private func establishSession(
         defer { notices.cancel() }
 
         do {
-            _ = try await ensureSession.execute()
+            guard try await restoreSession.execute() else {
+                send(.sessionReady(needsOnboarding: true))
+                return
+            }
             _ = try await fetchProfile.execute()
             send(.sessionReady(needsOnboarding: false))
         // 미등록은 인증 실패가 아니다 — 온보딩을 마치면 풀린다. 실패로 보내면

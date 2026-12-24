@@ -7,6 +7,7 @@ import FeatureNotification
 import FeatureOnboarding
 import FeatureProfile
 import Logging
+import RoomCreationUI
 import SwiftUI
 
 /// 탭 밖에서 들어오는 이동의 도착지. **장소·방 모두 저장 탭에서 연다** — 홈 탭도 같은 장소 상세를
@@ -36,10 +37,12 @@ enum InviteNotice: Equatable {
 @Observable
 @MainActor
 final class AppCoordinator {
-    let home: HomeCoordinator
-    let archive: ArchiveCoordinator
-    let notification: NotificationCoordinator
-    let profile: ProfileCoordinator
+    /// 탭 Coordinator 는 **세션마다** 새로 만든다(``sessionDidEnd()``) — 직전 계정의 화면 경로와
+    /// 상태를 다음 계정에 넘기지 않기 위해서다.
+    private(set) var home: HomeCoordinator
+    private(set) var archive: ArchiveCoordinator
+    private(set) var notification: NotificationCoordinator
+    private(set) var profile: ProfileCoordinator
 
     /// 지금 보고 있는 탭. **View 의 `@State` 가 아니라 여기 있다** — 알림에서 저장 탭으로 넘기는
     /// 것처럼 코드가 탭을 바꿔야 하는 경로가 있어서다(딥링크·푸시도 같은 자리를 쓰게 된다).
@@ -66,6 +69,7 @@ final class AppCoordinator {
     private(set) var inviteNotice: InviteNotice?
     private var noticeDismissTask: Task<Void, Never>?
     private var acceptTask: Task<Void, Never>?
+    private(set) var inviteJoinGate: InviteJoinGateStore?
 
     /// 지금 확인 중인 초대 코드. 같은 링크가 두 번 도착하는 것을 막는다 — 아래 `resolveInvite` 참조.
     private var resolvingCode: String?
@@ -106,18 +110,46 @@ final class AppCoordinator {
         self.profile = ProfileCoordinator(deps: deps)
         self.launch = AppLaunchStore(
             AppLaunchState(),
-            reduce: appLaunchReducer(ensureSession: deps.ensureSession, fetchProfile: deps.fetchProfile)
+            reduce: appLaunchReducer(restoreSession: deps.restoreSession, fetchProfile: deps.fetchProfile)
         )
         // navigation 채널이 없는 flow 라(Nav == Never) observeNavigation 을 붙이지 않는다.
 
-        // 알림 탭이 탭 밖으로 내보내는 이동을 여기서 받는다. 자식이 부모를 알지 못하게
-        // 콜백으로만 잇는다(retain cycle 방지: weak).
+        connectNotificationTab()
+        deps.sessionEvents.onEnded = { [weak self] in self?.sessionDidEnd() }
+        deps.sessionEvents.isInMain = { [weak self] in self?.launch.state.phase == .main }
+    }
+
+    /// 알림 탭이 탭 밖으로 내보내는 이동을 여기서 받는다. 자식이 부모를 알지 못하게
+    /// 콜백으로만 잇는다(retain cycle 방지: weak). 탭을 새로 만들 때마다 다시 잇는다.
+    private func connectNotificationTab() {
         notification.onCrossTab = { [weak self] destination in
             switch destination {
             case .place(let pin, let room): self?.open(.place(pin: pin, room: room))
             case .room(let room): self?.open(.room(room))
             }
         }
+    }
+
+    /// 메인에서 쓰던 세션이 끝났다(로그아웃·탈퇴·토큰 갱신 최종 실패). 로그인 화면으로 되돌린다.
+    ///
+    /// `.onboarding` 으로 넘어가면 `RootView` 가 `MainTabView` 를 트리에서 빼므로 탭 화면의
+    /// `@State` Store 도 함께 버려진다. Coordinator 만 여기서 새로 만들면 다음 계정은 빈 상태로 시작한다.
+    /// 확인된 초대(`pendingInvite`)는 남긴다 — 다시 로그인하면 온보딩이 이어서 합류한다.
+    private func sessionDidEnd() {
+        guard launch.state.phase == .main else { return }
+        inviteJoinGate = nil
+        pendingPush = nil
+        isResolvingPush = false
+        selectedTabID = MainTab.home.rawValue
+        // 마이페이지 첫 프레임용 캐시도 세션 소속이다. 남기면 다음 계정에 이전 닉네임이 잠깐 그려진다.
+        deps.lastKnownProfile.clear()
+        home = HomeCoordinator(deps: deps)
+        archive = ArchiveCoordinator(deps: deps)
+        notification = NotificationCoordinator(deps: deps)
+        profile = ProfileCoordinator(deps: deps)
+        connectNotificationTab()
+        Log.info("세션이 끝나 로그인 화면으로 돌아간다")
+        launch.send(.sessionEnded)
     }
 
     /// 탭 밖에서 들어오는 이동의 **유일한 진입점**. 알림이 첫 소비자이고, 딥링크·푸시가 붙을 때도
@@ -219,6 +251,12 @@ final class AppCoordinator {
             switch result {
             case .completed:
                 break
+            case .browsedAsGuest:
+                // 초대받은 비회원이 계속 둘러보기를 골랐다 — 보관한 초대를 버린다. 남겨 두면
+                // 메인 진입 시점의 합류(`MainTabView`)가 곧바로 로그인 시트를 다시 띄운다.
+                pendingInvite = nil
+                // 둘러보기는 홈에 도착한다(위키 2026-12-18 「둘러보기와 초대 진입의 공유 튜토리얼」).
+                selectedTabID = MainTab.home.rawValue
             // 합류는 유저 등록 뒤에만 된다(서버가 미등록을 401 로 막는다). 온보딩을 마친 지금이
             // 첫 기회다. 결과가 실어 온 코드는 쓰지 않는다 — 방 id 가 붙은 보관분이 이미 있다.
             case .completedWithInvite:
@@ -300,6 +338,34 @@ final class AppCoordinator {
     private func performAccept() async {
         guard let invite = pendingInvite else { return }
         pendingInvite = nil
+        presentJoinGate(for: invite)
+    }
+
+    private func presentJoinGate(for invite: PendingInvite) {
+        let store = InviteJoinGateStore(
+            InviteJoinGateState(),
+            reduce: inviteJoinGateReducer(gate: SignInGate(fetchProfile: deps.fetchProfile, signIn: deps.signIn)),
+            handle: { [weak self] in self?.handleJoinGate($0, invite: invite) }
+        )
+        inviteJoinGate = store
+        store.send(.start)
+    }
+
+    private func handleJoinGate(_ nav: InviteJoinGateNav, invite: PendingInvite) {
+        inviteJoinGate = nil
+        switch nav {
+        case .proceed:
+            Task { [weak self] in await self?.join(invite) }
+        case .cancelled:
+            Log.info("초대 합류 전 로그인을 취소했다")
+        // 회원 여부를 확인하지 못했다 — 네트워크 실패와 같은 안내로 알리고 초대는 버린다
+        // (보관분은 ``performAccept()`` 가 이미 비웠다. 링크를 다시 열면 다시 탄다).
+        case .unavailable:
+            showInviteNotice(.connectionLost)
+        }
+    }
+
+    private func join(_ invite: PendingInvite) async {
         isResolvingInvite = true
         defer { isResolvingInvite = false }
 

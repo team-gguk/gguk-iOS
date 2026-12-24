@@ -40,7 +40,13 @@ struct AppDependencies: MemberDeps, HomeDeps, ArchiveDeps, NotificationDeps, Lau
     let leaveRoom: LeaveRoomUseCase
     let transferRoomOwner: TransferRoomOwnerUseCase
     let roomCreationPromptSnooze: SnoozeSwitch
-    let ensureSession: EnsureSessionUseCase
+    let restoreSession: RestoreSessionUseCase
+    let startGuest: StartGuestSessionUseCase
+    let signIn: SocialSignInUseCase
+    let signOut: SignOutUseCase
+    let withdraw: WithdrawUseCase
+    let linkIdentity: LinkIdentityUseCase
+    let unlinkIdentity: UnlinkIdentityUseCase
     let registerProfile: RegisterProfileUseCase
     /// 앱 진입 분기(`LaunchDeps`)가 등록 여부를 묻는 데 쓴다 — 프로필이 있으면 온보딩을 마친 것이다.
     /// 마이페이지 프로필 설정(`.edit`)도 진입하면서 이걸로 현재 값을 채운다.
@@ -70,6 +76,8 @@ struct AppDependencies: MemberDeps, HomeDeps, ArchiveDeps, NotificationDeps, Lau
     /// 푸시 토큰을 서버와 맞추는 일. 화면이 아니라 **앱 수명**에 묶여 있어 deps 프로토콜이 아니라
     /// `AppCoordinator` 가 직접 받아 든다(`launch` 와 같은 성격).
     let pushTokenSync: PushTokenSync
+    /// 세션 종료 신호. `AppCoordinator` 가 받아 로그인 화면으로 되돌린다.
+    let sessionEvents: SessionEvents
     /// 실 API 를 태우는 클라이언트. Repository 구현에 그대로 넘긴다
     /// (절차: Packages/Networking/Docs/AddingAPI.md).
     let httpClient: HTTPClient
@@ -80,9 +88,30 @@ struct AppDependencies: MemberDeps, HomeDeps, ArchiveDeps, NotificationDeps, Lau
     init() {
         // 인증 토큰은 클라이언트가 요청마다 붙인다. 여기서 빠뜨리면 컴파일은 통과한 채
         // 인증이 필요한 API 가 전부 401 을 받는다.
+        let tokenStore = KeychainAuthTokenStore(accessGroup: SharedKeychain.accessGroup)
+        let authClient = URLSessionHTTPClient(baseURL: APIEnvironment.baseURL)
+        let tokenRefresher = AuthTokenRefresher(store: tokenStore, refreshClient: authClient)
+        let legacyTokens = FirebaseLegacyTokenReader()
+        let sessionEvents = SessionEvents()
+        self.sessionEvents = sessionEvents
         self.httpClient = URLSessionHTTPClient(
             baseURL: APIEnvironment.baseURL,
-            tokenProvider: FirebaseAuthTokenProvider()
+            tokenProvider: LegacyFallbackAuthTokenProvider(
+                primary: tokenRefresher,
+                legacy: legacyTokens,
+                store: tokenStore,
+                events: sessionEvents
+            )
+        )
+        let authSessionRepository = LegacyMigratingAuthSessionRepository(
+            base: AuthSessionRepositoryImpl(
+                client: authClient,
+                store: tokenStore,
+                tokenProvider: tokenRefresher,
+                legacyToken: { await legacyTokens.currentIDToken() }
+            ),
+            legacy: legacyTokens,
+            events: sessionEvents
         )
 
         // 백엔드 미연결 단계 — 시범용 Stub UseCase 를 주입한다.
@@ -159,14 +188,36 @@ struct AppDependencies: MemberDeps, HomeDeps, ArchiveDeps, NotificationDeps, Lau
         // 공동방 생성 유도 시트: "나중에 만들래요" 를 누르면 2주 동안 띄우지 않는다(기획 001-2-1).
         self.roomCreationPromptSnooze = SnoozeSwitch(key: "roomCreationPrompt.snoozedAt", period: .days(14))
 
-        // 가입 없는 익명 인증. 구현이 Data 가 아니라 App 에 있는 건 Firebase SDK 의존을
-        // 로컬 패키지로 내리지 않기 위해서다 — SDK 어댑터는 컴포지션 루트가 갖는다.
-        self.ensureSession = DefaultEnsureSessionUseCase(repository: FirebaseAuthRepository())
+        self.restoreSession = DefaultRestoreSessionUseCase(session: authSessionRepository)
+        self.startGuest = DefaultStartGuestSessionUseCase(session: authSessionRepository)
 
         // 세 프로필 유스케이스가 **같은 캐시**를 지난다 — 어느 경로로 프로필을 얻었든(앱 시작의
         // 등록 여부 판단 포함) 다음 마이페이지 진입의 첫 프레임이 채워진다.
         let profileCache = InMemoryLastKnownProfileRepository()
+        let profiles = ProfileRepositoryImpl(client: httpClient)
+        let accounts = AccountRepositoryImpl(client: httpClient)
+        let credentials = SocialCredentialRepositoryImpl()
         self.lastKnownProfile = DefaultLastKnownProfileUseCase(cache: profileCache)
+        let signOut = DefaultSignOutUseCase(session: authSessionRepository)
+        self.signIn = InAppSignInGuard(
+            base: DefaultSocialSignInUseCase(
+                credentials: credentials,
+                session: authSessionRepository,
+                profiles: profiles,
+                cache: profileCache
+            ),
+            signOut: signOut,
+            events: sessionEvents
+        )
+        self.signOut = signOut
+        self.withdraw = DefaultWithdrawUseCase(accounts: accounts, session: authSessionRepository)
+        self.linkIdentity = DefaultLinkIdentityUseCase(
+            credentials: credentials,
+            accounts: accounts,
+            profiles: profiles,
+            cache: profileCache
+        )
+        self.unlinkIdentity = DefaultUnlinkIdentityUseCase(accounts: accounts, profiles: profiles, cache: profileCache)
 
         // 프로필 등록: 실 API(POST /api/v1/users). 등록은 인증 미들웨어를 부분만 타므로
         // (UserAPI.register 의 .unregisteredUser) 세션만 있으면 최초 진입에서도 통과한다.
@@ -177,10 +228,7 @@ struct AppDependencies: MemberDeps, HomeDeps, ArchiveDeps, NotificationDeps, Lau
 
         // 온보딩 여부 판단: 실 API(GET /api/v1/users/me). 로컬 플래그를 쓰지 않는 이유는
         // AppLaunchStore.establishSession 주석 참조.
-        self.fetchProfile = DefaultFetchProfileUseCase(
-            repository: ProfileRepositoryImpl(client: httpClient),
-            cache: profileCache
-        )
+        self.fetchProfile = DefaultFetchProfileUseCase(repository: profiles, cache: profileCache)
 
         // 프로필 수정: 실 API(PATCH /api/v1/users/me). 마이페이지 프로필 설정의 저장이다.
         self.updateProfile = DefaultUpdateProfileUseCase(

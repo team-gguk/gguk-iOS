@@ -84,5 +84,12 @@ public enum DomainError: Error, Equatable, Sendable {
     case roomLeaveFailed
     /// 방장을 넘기지 못했다.
     case ownerTransferFailed
+    case signInCancelled
+    case invalidSocialToken
+    case providerUnavailable
+    case sessionExpired
+    case lastIdentity
+    case identityAlreadyLinked
+    case providerAlreadyLinked
     case unknown
 }
