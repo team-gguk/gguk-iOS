@@ -9,7 +9,7 @@ final class SocialCredentialRepositoryImpl: SocialCredentialRepository {
 
     @MainActor
     convenience init() {
-        self.init(providers: [.apple: AppleCredentialProvider()])
+        self.init(providers: [.apple: AppleCredentialProvider(), .kakao: KakaoCredentialProvider()])
     }
 
     func credential(for provider: SocialProvider) async throws -> SocialCredential {
