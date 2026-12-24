@@ -34,6 +34,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 
         MapService.configure(apiKey: Bundle.main.object(forInfoDictionaryKey: "GMSApiKey") as? String ?? "")
 
+        // 로그 백엔드 조립 뒤에 둔다 — 키가 없을 때의 경고가 그 로거로 나간다.
+        KakaoLogin.configure()
+
         return true
     }
 

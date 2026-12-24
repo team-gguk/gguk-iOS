@@ -26,7 +26,12 @@ struct MINOApp: App {
                 // 콜드 런치로 들어온 URL 도 SwiftUI 가 여기로 넘겨준다.
                 // ⚠️ `SceneDelegate` 에 `scene(_:openURLContexts:)` 를 구현하면 이 modifier 가
                 //    조용히 안 불린다 — SwiftUI 가 URL 전달을 그쪽에 넘기기 때문.
-                .onOpenURL { url in app.handle(url) }
+                .onOpenURL { url in
+                    // 카카오톡에서 로그인을 마치고 돌아온 URL 은 SDK 몫이다. 딥링크 파서로 보내면
+                    // "해석하지 못한 딥링크"로 버려져 로그인이 끝나지 않는다.
+                    if KakaoLogin.handle(url) { return }
+                    app.handle(url)
+                }
         }
     }
 }
