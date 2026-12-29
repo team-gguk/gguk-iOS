@@ -11,8 +11,6 @@ import ShareExtensionUI
 struct ShareExtensionDependencies {
     private let fetchRooms: FetchRoomsUseCase
     private let saveLink: SaveLinkToRoomsUseCase
-    private let fetchProfile: FetchProfileUseCase
-    private let signIn: SocialSignInUseCase
 
     init() {
         let tokenStore = KeychainAuthTokenStore(accessGroup: SharedKeychain.accessGroup)
@@ -21,20 +19,6 @@ struct ShareExtensionDependencies {
         let client = URLSessionHTTPClient(
             baseURL: APIEnvironment.baseURL,
             tokenProvider: LegacyFallbackAuthTokenProvider(primary: tokenRefresher, legacy: FirebaseLegacyTokenReader())
-        )
-        let profiles = ProfileRepositoryImpl(client: client)
-        let profileCache = InMemoryLastKnownProfileRepository()
-        self.fetchProfile = DefaultFetchProfileUseCase(repository: profiles, cache: profileCache)
-        self.signIn = DefaultSocialSignInUseCase(
-            credentials: UnavailableSocialCredentialRepository(),
-            session: AuthSessionRepositoryImpl(
-                client: authClient,
-                store: tokenStore,
-                tokenProvider: tokenRefresher,
-                legacyToken: { nil }
-            ),
-            profiles: profiles,
-            cache: profileCache
         )
         self.fetchRooms = DefaultFetchRoomsUseCase(repository: RoomRepositoryImpl(client: client))
         self.saveLink = DefaultSaveLinkToRoomsUseCase(repository: SaveLinkRepositoryImpl(client: client))
@@ -45,15 +29,7 @@ struct ShareExtensionDependencies {
             loadRooms: { try await fetchRooms.execute().map(SavePostRoom.init(_:)) },
             save: { url, roomIDs in try await saveLink.execute(url: url, roomIDs: roomIDs) },
             // 완료 스낵바를 읽을 시간. 이만큼 지나면 익스텐션이 스스로 닫힌다.
-            holdCompletion: { try? await Task.sleep(for: .seconds(1.2)) },
-            fetchProfile: fetchProfile,
-            signIn: signIn
+            holdCompletion: { try? await Task.sleep(for: .seconds(1.2)) }
         )
-    }
-}
-
-struct UnavailableSocialCredentialRepository: SocialCredentialRepository {
-    func credential(for provider: SocialProvider) async throws -> SocialCredential {
-        throw DomainError.providerUnavailable
     }
 }
