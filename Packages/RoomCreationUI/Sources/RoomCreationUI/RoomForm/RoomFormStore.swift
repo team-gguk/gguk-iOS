@@ -20,7 +20,8 @@ public enum RoomFormMode: Equatable, Sendable {
 /// > 모드마다 자기 UseCase 만 든다 — 둘을 평평하게 받으면 `.create` 인데 `update` 가 주입된 조합이
 /// > 그냥 컴파일된다.
 public enum RoomFormDeps: Sendable {
-    case create(create: CreateRoomUseCase)
+    /// - signIn: `.required` 면 `gate` 로 생성 직전에 로그인을 요청한다. 온보딩처럼 게이트가 없는 진입은 둘 다 생략한다.
+    case create(create: CreateRoomUseCase, signIn: RoomFormSignIn = .notNeeded, gate: RoomCreationGate? = nil)
     /// 편집 — 호출부가 이미 들고 있는 방을 통째로 받는다(수정 대상 id + 폼 초기값).
     case edit(room: Room, update: UpdateRoomUseCase)
 
@@ -42,6 +43,14 @@ public enum RoomFormDialog: Equatable, Identifiable, Sendable {
     public var id: Self { self }
 }
 
+/// 로그인 완료 안내(디자인 014-2 · 01-A6).
+public struct RoomFormSignInNotice: Equatable, Sendable {
+    public let provider: SocialProvider
+    /// 안내가 걷히면 멈췄던 저장 확인으로 이어 가는가. 생성 버튼을 눌러 로그인한 B안만 그렇다 —
+    /// A안은 아직 아무것도 입력하지 않았다.
+    public let resumesSubmit: Bool
+}
+
 public struct RoomFormState: Equatable {
     public let mode: RoomFormMode
     public var roomName: String
@@ -52,13 +61,18 @@ public struct RoomFormState: Equatable {
     public var isSaving: Bool
     /// 저장 실패. 화면이 잠깐 안내를 띄웠다 거둔다.
     public var saveError: DomainError?
+    /// 생성 직전에 로그인을 요청해야 하는가(B안 비회원). 로그인하면 꺼져, 저장이 실패해 다시 눌러도 또 묻지 않는다.
+    public var requiresSignIn: Bool
+    public var gate = RoomCreationGateState()
+    public var signInNotice: RoomFormSignInNotice?
 
     /// 편집으로 열 때는 기존 방 값을 그대로 넣어 연다 — ``makeRoomFormStore(_:handle:)`` 가 채운다.
     public init(
         mode: RoomFormMode = .create,
         roomName: String = "",
         roomDescription: String = "",
-        selectedColorIndex: Int? = nil
+        selectedColorIndex: Int? = nil,
+        signIn: RoomFormSignIn = .notNeeded
     ) {
         self.mode = mode
         self.roomName = roomName
@@ -66,6 +80,10 @@ public struct RoomFormState: Equatable {
         self.selectedColorIndex = selectedColorIndex
         self.isSaving = false
         self.saveError = nil
+        self.requiresSignIn = signIn == .required
+        if case .completed(let provider) = signIn {
+            self.signInNotice = RoomFormSignInNotice(provider: provider, resumesSubmit: false)
+        }
     }
 
     /// 방 이름을 에러로 그릴지 — **입력 중 기준이라 자모를 봐준다.**
@@ -162,6 +180,9 @@ public enum RoomFormAction: Equatable {
     case saveFailed(DomainError)
     /// 실패 안내를 닫는다 — 화면이 잠깐 띄웠다 스스로 거둔다.
     case dismissSaveError
+    case gate(RoomCreationGateAction)
+    /// 로그인 완료 안내가 다 떴다 — 화면이 잠깐 띄웠다 스스로 부른다.
+    case signInNoticeExpired
 }
 
 /// 목적지가 아니라 **일어난 일**로 이름 붙인다 — 이 화면은 온보딩과 방리스트가 함께 쓰는데
@@ -208,8 +229,8 @@ public func makeRoomFormStore(
 /// 편집은 기존 방 값에서 시작한다. 폼은 색을 인덱스로 들고 있어 도메인 색을 되돌려 담는다.
 private func initialState(_ deps: RoomFormDeps) -> RoomFormState {
     switch deps {
-    case .create:
-        RoomFormState(mode: .create)
+    case .create(_, let signIn, _):
+        RoomFormState(mode: .create, signIn: signIn)
     case .edit(let room, _):
         RoomFormState(
             mode: .edit,
@@ -245,15 +266,41 @@ public func roomFormReducer(
             // (.tapSkip 은 건너뛰기라 조건 없이 통과한다)
             guard state.isSubmitEnabled else { return .none }
             if state.mode == .edit { return save(&state, deps) }
+            // B안 — 저장 확인보다 로그인이 먼저다(디자인 014-1a). 취소하거나 실패하면 입력을 둔 채 폼에 남는다.
+            guard !state.requiresSignIn else {
+                state.gate.isLoginSheetPresented = true
+                return .none
+            }
+            state.signInNotice = nil
             state.dialog = .saveConfirm
             return .none
         // 입력이 비어 있어도 묻는다 — 디자인 ⑦ 에 조건이 없다. 문구는 화면이 mode 로 고른다.
         case .tapBack:
+            state.signInNotice = nil   // 나가려는 사람에게 저장 확인을 이어서 띄우지 않는다
             state.dialog = .cancelConfirm
             return .none
         case .confirmSubmit:
             state.dialog = nil
             return save(&state, deps)
+        case .gate(let action):
+            guard case .create(_, _, let gate?) = deps else { return .none }
+            switch state.gate.reduce(action, gate: gate, embed: { .gate($0) }) as RoomCreationGateOutcome<RoomFormAction, RoomFormNav> {
+            case .pending(let effect):
+                return effect
+            case .passed(let signIn):
+                state.requiresSignIn = false
+                if case .completed(let provider) = signIn {
+                    state.signInNotice = RoomFormSignInNotice(provider: provider, resumesSubmit: true)
+                }
+                return .none
+            }
+        case .signInNoticeExpired:
+            guard let notice = state.signInNotice else { return .none }
+            state.signInNotice = nil
+            // 안내가 떠 있는 사이 이름을 지웠을 수 있다.
+            guard notice.resumesSubmit, state.isSubmitEnabled else { return .none }
+            state.dialog = .saveConfirm
+            return .none
         case .confirmCancel:
             state.dialog = nil
             return .navigate(.didCancel)
@@ -292,7 +339,7 @@ private func save(
         do {
             let roomId: String
             switch deps {
-            case .create(let create):
+            case .create(let create, _, _):
                 roomId = try await create.execute(name: name, description: description, color: color).id
             case .edit(let room, let update):
                 _ = try await update.execute(
