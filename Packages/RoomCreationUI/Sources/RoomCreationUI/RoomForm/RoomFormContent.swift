@@ -114,16 +114,17 @@ struct RoomFormContent: View {
 
     // MARK: 확인 다이얼로그
     //
-    // Figma `3798:167740`(저장) · `3798:167985`(만들기 나가기) · `3832:213756`(편집 나가기).
-    // 셋 다 타이틀 한 줄 + 버튼 두 개다 — 설명 문구는 없다.
+    // Figma `6512:91948`(만들기) · `3798:167985`(만들기 나가기) · `3832:213756`(편집 나가기).
+    // 나가기 둘은 타이틀 한 줄 + 버튼 두 개다 — 설명 문구는 없다.
 
     private func confirmDialog(_ dialog: RoomFormDialog) -> MHDialog {
         switch dialog {
         case .saveConfirm:
             MHDialog(
-                title: "공동방을 저장하시겠어요?",
+                title: "공동방을 만드시겠어요?",
+                message: "공동방 편집에서 설정을 변경할 수 있어요.",
                 cancel: MHAction("취소") { send(.dismissDialog) },
-                confirm: MHAction("저장하기") { send(.confirmSubmit) }
+                confirm: MHAction("만들기") { send(.confirmSubmit) }
             )
         case .cancelConfirm:
             MHDialog(
