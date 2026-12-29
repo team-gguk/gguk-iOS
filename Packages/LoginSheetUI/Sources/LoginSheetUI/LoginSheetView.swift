@@ -51,6 +51,8 @@ public struct LoginSheetView: View {
         .padding(.top, LoginSheetMetrics.topPadding)
         .padding(.horizontal, LoginSheetMetrics.horizontalPadding)
         .frame(maxWidth: .infinity)
+        // 첫 높이(fallbackHeight)보다 내용이 크면 글자가 한 줄로 눌리고, 그 눌린 높이를 재서 굳는다.
+        .fixedSize(horizontal: false, vertical: true)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
         // 배경을 직접 칠하지 않는다. iOS 26+ 의 시트는 화면 가장자리에서 띄운 유리 판이라, 내용
         // 높이만큼만 색을 칠하면 유리 안에 흰 상자가 따로 떠 보인다(실기기 iOS 27 에서 확인).
