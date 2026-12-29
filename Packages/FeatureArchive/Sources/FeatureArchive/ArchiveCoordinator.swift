@@ -10,7 +10,8 @@ import SwiftUI
 /// 저장 탭 flow 의 하위 화면. (카드 탭 등 나머지 전환은 아직 없다)
 public enum ArchiveRoute: Hashable {
     /// 공동방 만들기 (RoomCreationUI.RoomFormView) — 유도 시트·빈 상태 CTA·헤더 "+" 진입.
-    case createRoom
+    /// `signIn` 은 폼이 로그인을 어떻게 다룰지다.
+    case createRoom(signIn: RoomFormSignIn)
     /// 방 편집 (같은 `RoomFormView` 의 편집 모드) — 방 상세 케밥 진입, 방장만.
     ///
     /// 고칠 방은 연관값이 아니라 ``ArchiveCoordinator/editingRoom`` 으로 든다. `Route` 는
@@ -148,7 +149,7 @@ public final class ArchiveCoordinator: Coordinator {
                 promptSnooze: deps.roomCreationPromptSnooze,
                 currentLocation: deps.currentLocation,
                 entryPermissions: deps.entryPermissions,
-                signInGate: SignInGate(fetchProfile: deps.fetchProfile, signIn: deps.signIn)
+                gate: RoomCreationGate(deps: deps)
             ),
             handle: { [weak self] in self?.handle($0) }
         )
@@ -187,15 +188,15 @@ public final class ArchiveCoordinator: Coordinator {
     func makeRoomShareStore(location: RoomDetailLocation) -> RoomShareStore {
         Store(
             RoomShareState(pinID: PinID(location.id), placeID: PlaceID(location.placeID)),
-            reduce: roomShareReducer(fetchTargets: deps.fetchShareTargets, savePin: deps.savePin),
+            reduce: roomShareReducer(fetchTargets: deps.fetchShareTargets, savePin: deps.savePin, gate: RoomCreationGate(deps: deps)),
             handle: { [weak self] in self?.handle($0) }
         )
     }
 
-    /// 공동방 만들기 Store 팩토리. 로그인 게이트는 여기가 아니라 방 리스트의 진입(`tapCreateRoom`)에 있다.
-    func makeRoomFormStore() -> RoomFormStore {
+    /// 공동방 만들기 Store 팩토리.
+    func makeRoomFormStore(signIn: RoomFormSignIn) -> RoomFormStore {
         RoomCreationUI.makeRoomFormStore(
-            .create(create: deps.createRoom),
+            .create(create: deps.createRoom, signIn: signIn, gate: RoomCreationGate(deps: deps)),
             handle: { [weak self] in self?.handle($0) }
         )
     }
@@ -234,8 +235,8 @@ public final class ArchiveCoordinator: Coordinator {
         case .openPlaceDetail(let pin):
             // 방 상세를 거치지 않고 곧장 장소 상세를 띄운다 — 방 리스트 지도에서 누른 마커다.
             selectedPin = pin
-        case .goToCreateRoom:
-            push(.createRoom)
+        case .goToCreateRoom(let signIn):
+            push(.createRoom(signIn: signIn))
         case .focusMyLocation(let coordinate):
             focusMap(on: coordinate)
         }
@@ -396,9 +397,9 @@ public final class ArchiveCoordinator: Coordinator {
             // 되는 이유는 재조회가 시트 아래 장소 상세의 일이라 시트 표시와 무관하기 때문이다.
             savedRoomsRevision += 1
             sharingLocation = nil   // 토스트는 시트가 닫힌 뒤 `onDismiss` 에서 뜬다
-        case .goToCreateRoom:
+        case .goToCreateRoom(let signIn):
             // 시트를 닫지 않는다 — 자식이 시트 위를 덮고, 끝나면 시트가 그 자리에 그대로 있다.
-            shareCreateRoomChild = RoomShareCreateRoomCoordinator(deps: deps)
+            shareCreateRoomChild = RoomShareCreateRoomCoordinator(deps: deps, signIn: signIn)
         }
     }
 

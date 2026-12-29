@@ -39,16 +39,8 @@ public struct RoomListState: Equatable {
     /// 그 응답에서 찾아 연다.
     public var pendingOpenRoomID: String?
 
-    // MARK: 공동방 만들기 로그인 게이트 (위키 2026-12-19 「공동방 로그인은 방 정보 입력 전에 요청」 A안)
-
-    /// 회원 여부를 확인하는 중. 조회가 네트워크라 연타하면 만들기 화면이 두 번 push 된다.
-    public var isCheckingSignIn = false
-    /// 비회원에게 띄운 로그인 시트(LoginSheetUI, `sharedRoomGate` 문구).
-    public var isLoginSheetPresented = false
-    /// 소셜 로그인 진행 중. 시트는 연 채로 두고 중복 탭·닫기를 막는다.
-    public var isSigningIn = false
-    /// 게이트 안내 — 로그인 실패는 시트 위에, 확인 불가(네트워크)는 화면에 띄운다.
-    public var signInNotice: SignInGateNotice?
+    /// 공동방 만들기 로그인 게이트.
+    public var gate = RoomCreationGateState()
 
     public init(
         rooms: [Room] = [],
@@ -112,16 +104,8 @@ public enum RoomListAction: Equatable {
     case tapRoom(Room)
     /// 유도 시트·빈 상태 CTA·헤더 "+" 가 공유하는 진입 액션. 회원 확인(게이트)을 먼저 거친다.
     case tapCreateRoom
-    /// Response Action — 게이트의 회원 확인 결과.
-    case signInChecked(SignInStatus)
-    /// 로그인 시트에서 소셜 로그인 수단을 골랐다.
-    case selectLoginProvider(SocialProvider)
-    /// 로그인 시트를 닫았다("나중에 할게요"·스와이프).
-    case dismissLoginSheet
-    /// Response Action — 소셜 로그인 결과.
-    case signInFinished(SignInResult)
-    /// 게이트 안내를 거둔다 — 화면이 잠깐 띄웠다 스스로 부른다.
-    case dismissSignInNotice
+    /// 공동방 만들기 로그인 게이트의 진행.
+    case gate(RoomCreationGateAction)
     /// 방을 만들고 돌아왔다 — 그 방 상세로 이어 간다(spec FR-007).
     case openCreatedRoom(String)
     /// 방을 **고치고** 돌아왔다 — 목록을 다시 받은 뒤 그 방 상세를 새 값으로 다시 연다.
@@ -141,7 +125,7 @@ public enum RoomListNav: Equatable, Sendable {
     /// 장소 상세 `Half` 로 전환된다", "중복 장소 마커 클릭 시에도 … 방을 먼저 고르게 하지 않고".
     case openPlaceDetail(Pin)
     /// 공동방 만들기 화면으로.
-    case goToCreateRoom
+    case goToCreateRoom(signIn: RoomFormSignIn)
     /// 지도 카메라를 내 위치로(003-1 ⑦). 화면 전환이 아니라 지도에 내리는 명령이지만,
     /// 받는 쪽이 Coordinator 라 장소 상세(``PlaceDetailNav/focusMyLocation``)와 같은 채널을 쓴다.
     case focusMyLocation(Coordinate)
@@ -180,12 +164,21 @@ private func loadPins(
     }
 }
 
-/// 만들기 화면으로 넘어간다. 억제 플래그는 **실제로 넘어갈 때만** 세운다 — 탭 시점에 세우면
-/// 비회원이 로그인 시트를 닫고 남았을 때 pop·재조회가 없어 플래그가 남고, 다음 정상 진입의
-/// 유도 시트가 조용히 안 뜬다.
-private func goToCreateRoom(_ state: inout RoomListState) -> Effect<RoomListAction, RoomListNav> {
-    state.skipsNextCreatePrompt = true
-    return .navigate(.goToCreateRoom)
+/// 로그인 게이트를 진행하고, 지나면 만들기 화면으로 넘어간다. 억제 플래그는 **실제로 넘어갈 때만**
+/// 세운다 — 탭 시점에 세우면 비회원이 로그인 시트를 닫고 남았을 때 pop·재조회가 없어 플래그가 남고,
+/// 다음 정상 진입의 유도 시트가 조용히 안 뜬다.
+private func advanceGate(
+    _ state: inout RoomListState,
+    _ action: RoomCreationGateAction,
+    _ gate: RoomCreationGate
+) -> Effect<RoomListAction, RoomListNav> {
+    switch state.gate.reduce(action, gate: gate, embed: { .gate($0) }) as RoomCreationGateOutcome<RoomListAction, RoomListNav> {
+    case .pending(let effect):
+        return effect
+    case .passed(let signIn):
+        state.skipsNextCreatePrompt = true
+        return .navigate(.goToCreateRoom(signIn: signIn))
+    }
 }
 
 /// 순수 reduce. 의존성(UseCase)은 `Effect.run` 안에서만 사용하고 시그니처는 순수하게 유지한다.
@@ -195,7 +188,7 @@ public func roomListReducer(
     promptSnooze: SnoozeSwitch,
     currentLocation: CurrentLocationUseCase,
     entryPermissions: RequestEntryPermissionsUseCase,
-    signInGate: SignInGate
+    gate: RoomCreationGate
 ) -> (inout RoomListState, RoomListAction) -> Effect<RoomListAction, RoomListNav> {
     { state, action in
         switch action {
@@ -300,57 +293,12 @@ public func roomListReducer(
             return .navigate(.openPlaceDetail(pin))
         case .tapRoom(let room):
             return .navigate(.openRoomDetail(room))
-        // 위키 2026-12-19 A안 — 비회원에게는 방 정보를 입력하기 **전에** 로그인을 요청한다.
         // 세 진입(유도 시트·빈 상태 CTA·헤더 "+")이 모두 이 액션을 타므로 게이트도 여기 하나다.
         case .tapCreateRoom:
             state.isCreatePromptPresented = false
-            guard !state.isCheckingSignIn, !state.isLoginSheetPresented else { return .none }
-            state.isCheckingSignIn = true
-            state.signInNotice = nil
-            return .run { send in
-                do { send(.signInChecked(try await signInGate.status())) } catch { return }   // 취소만 던진다
-            }
-        case .signInChecked(let status):
-            state.isCheckingSignIn = false
-            switch status {
-            case .signedIn:
-                return goToCreateRoom(&state)
-            case .guest:
-                state.isLoginSheetPresented = true
-                return .none
-            // 확인하지 못했는데 비회원으로 치면 회원에게 로그인 시트가 뜬다 — 시트 없이 오류만 알린다.
-            case .unavailable:
-                state.signInNotice = .networkUnavailable
-                return .none
-            }
-        // 시트는 연 채로 로그인한다 — 실패하면 그 자리에서 다시 고를 수 있어야 한다(014-1a).
-        case .selectLoginProvider(let provider):
-            guard state.isLoginSheetPresented, !state.isSigningIn else { return .none }
-            state.isSigningIn = true
-            state.signInNotice = nil
-            return .run { send in
-                send(.signInFinished(await signInGate.signIn(with: provider)))
-            }
-        case .dismissLoginSheet:
-            guard state.isLoginSheetPresented, !state.isSigningIn else { return .none }
-            state.isLoginSheetPresented = false
-            state.signInNotice = nil
-            return .none
-        case .signInFinished(let result):
-            state.isSigningIn = false
-            switch result {
-            case .signedIn:
-                state.isLoginSheetPresented = false
-                return goToCreateRoom(&state)
-            case .cancelled:
-                return .none
-            case .failed:
-                state.signInNotice = .signInFailed
-                return .none
-            }
-        case .dismissSignInNotice:
-            state.signInNotice = nil
-            return .none
+            return advanceGate(&state, .check, gate)
+        case .gate(let action):
+            return advanceGate(&state, action, gate)
 
         // FR-007. 재조회가 이미 끝나 있으면(공유 시트 경로처럼 목록이 살아 있는 경우) 바로 열고,
         // 아직이면 예약해 두었다가 `.loaded` 에서 연다 — 둘 중 무엇이 먼저 와도 같게 동작한다.

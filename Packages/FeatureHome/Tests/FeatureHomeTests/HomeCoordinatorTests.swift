@@ -13,6 +13,9 @@ private struct StubDeps: HomeDeps {
     var homeGuide: HomeGuideUseCase = StubHomeGuide()
     var savePin: SavePinToRoomsUseCase = StubSavePin()
     var createRoom: CreateRoomUseCase = StubCreateRoom()
+    var fetchProfile: FetchProfileUseCase = StubRoomCreationGate()
+    var signIn: SocialSignInUseCase = StubRoomCreationGate()
+    var roomCreationSignInTiming: RoomCreationSignInTimingUseCase = StubRoomCreationGate()
     var recordPinAccess: RecordPinAccessUseCase = StubRecordPinAccess()
     var fetchShareTargets: FetchShareTargetsUseCase = StubUnused()
     // 장소 상세(PlaceDetailDeps) 몫 — 라우팅 테스트는 Store 를 만들지 않아 호출되지 않는다.
@@ -86,17 +89,29 @@ struct HomeCoordinatorTests {
         #expect(HomeCoordinator(deps: StubDeps()).path.isEmpty)
     }
 
+    @Test("생성할 때 로그인을 요청해야 하면 두 진입의 폼 모두 그 상태로 열린다")
+    func requiresSignIn_reachesForms() throws {
+        let coordinator = HomeCoordinator(deps: StubDeps())
+        coordinator.handle(HomeNav.goToCreateRoom(signIn: .required))
+        #expect(coordinator.path == [.createRoom(signIn: .required)])
+        #expect(coordinator.makeRoomFormStore(signIn: .required).state.requiresSignIn)
+        #expect(coordinator.makeRoomFormStore(signIn: .notNeeded).state.requiresSignIn == false)
+
+        coordinator.handle(RoomShareNav.goToCreateRoom(signIn: .required))
+        #expect(try #require(coordinator.shareCreateRoomChild).makeRoomFormStore().state.requiresSignIn)
+    }
+
     @Test("goToCreateRoom 은 방 만들기 화면을 push 한다")
     func handleGoToCreateRoom_pushes() {
         let coordinator = HomeCoordinator(deps: StubDeps())
-        coordinator.handle(HomeNav.goToCreateRoom)
-        #expect(coordinator.path == [.createRoom])
+        coordinator.handle(HomeNav.goToCreateRoom(signIn: .notNeeded))
+        #expect(coordinator.path == [.createRoom(signIn: .notNeeded)])
     }
 
     @Test("방 만들기에서 didSubmit 은 홈으로 pop 한다")
     func handleRoomFormNav_popsHome() {
         let coordinator = HomeCoordinator(deps: StubDeps())
-        coordinator.handle(HomeNav.goToCreateRoom)
+        coordinator.handle(HomeNav.goToCreateRoom(signIn: .notNeeded))
         coordinator.handle(RoomFormNav.didSubmit(roomId: "room-1"))
         #expect(coordinator.path.isEmpty)
     }
@@ -178,7 +193,7 @@ struct HomeCoordinatorTests {
         coordinator.handle(.openPlaceDetail(target))
         coordinator.handle(PlaceDetailNav.share(target.pin))
 
-        coordinator.handle(RoomShareNav.goToCreateRoom)
+        coordinator.handle(RoomShareNav.goToCreateRoom(signIn: .notNeeded))
 
         #expect(coordinator.shareCreateRoomChild != nil)
         // 닫으면 고르던 방 선택이 사라진다 — 시트는 그대로 남아야 한다.

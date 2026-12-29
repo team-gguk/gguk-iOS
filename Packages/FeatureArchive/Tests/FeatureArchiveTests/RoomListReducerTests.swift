@@ -96,7 +96,7 @@ struct RoomListReducerTests {
         snooze: SnoozeSwitch? = nil,
         location: CurrentLocationUseCase = StubCurrentLocation(),
         entryPermissions: RequestEntryPermissionsUseCase? = nil,
-        signInGate: StubSignInGate = StubSignInGate(status: .signedIn)
+        signInGate: StubRoomCreationGate = StubRoomCreationGate(status: .signedIn)
     ) -> TestStore<RoomListState, RoomListAction, RoomListNav> {
         // 진입 스텁을 따로 안 주면 위치 스텁과 같은 결과를 돌려주게 맞춘다 — 기존 테스트들이
         // `location:` 하나만 넘겨도 진입 경로가 같은 값을 보게 하기 위해서다.
@@ -113,7 +113,7 @@ struct RoomListReducerTests {
                 promptSnooze: snooze ?? makeSnooze(),
                 currentLocation: location,
                 entryPermissions: entry,
-                signInGate: signInGate.gate
+                gate: signInGate.gate
             )
         )
     }
@@ -152,13 +152,13 @@ struct RoomListReducerTests {
 
         await store.send(.tapCreateRoom) {
             $0.isCreatePromptPresented = false
-            $0.isCheckingSignIn = true
+            $0.gate.isChecking = true
         }
-        await store.receive(.signInChecked(.signedIn)) {
-            $0.isCheckingSignIn = false
+        await store.receive(.gate(.checked(.openForm(signIn: .notNeeded)))) {
+            $0.gate.isChecking = false
             $0.skipsNextCreatePrompt = true
         }
-        store.receiveNavigation(.goToCreateRoom)
+        store.receiveNavigation(.goToCreateRoom(signIn: .notNeeded))
 
         store.finish()
     }
@@ -175,13 +175,13 @@ struct RoomListReducerTests {
 
         await store.send(.tapCreateRoom) {
             $0.isCreatePromptPresented = false
-            $0.isCheckingSignIn = true
+            $0.gate.isChecking = true
         }
-        await store.receive(.signInChecked(.signedIn)) {
-            $0.isCheckingSignIn = false
+        await store.receive(.gate(.checked(.openForm(signIn: .notNeeded)))) {
+            $0.gate.isChecking = false
             $0.skipsNextCreatePrompt = true
         }
-        store.receiveNavigation(.goToCreateRoom)
+        store.receiveNavigation(.goToCreateRoom(signIn: .notNeeded))
 
         // 복귀 직후 1회 — 억제하고 플래그를 소비한다
         await store.send(.load)
@@ -278,13 +278,13 @@ struct RoomListReducerTests {
 
         await store.send(.tapCreateRoom) {
             $0.isCreatePromptPresented = false
-            $0.isCheckingSignIn = true
+            $0.gate.isChecking = true
         }
-        await store.receive(.signInChecked(.signedIn)) {
-            $0.isCheckingSignIn = false
+        await store.receive(.gate(.checked(.openForm(signIn: .notNeeded)))) {
+            $0.gate.isChecking = false
             $0.skipsNextCreatePrompt = true
         }
-        store.receiveNavigation(.goToCreateRoom)
+        store.receiveNavigation(.goToCreateRoom(signIn: .notNeeded))
 
         // 복귀 로드가 실패 — 여기서 플래그를 소비해야 한다
         await store.send(.loadFailed(.roomsFetchFailed)) { $0.skipsNextCreatePrompt = false }
@@ -701,65 +701,65 @@ struct RoomListReducerTests {
 
 extension RoomListReducerTests {
     /// 비회원으로 "만들기" 를 눌러 로그인 시트가 뜬 상태까지 진행한다.
-    private func guestSheetStore(_ gate: StubSignInGate) async -> TestStore<RoomListState, RoomListAction, RoomListNav> {
+    private func guestSheetStore(_ gate: StubRoomCreationGate) async -> TestStore<RoomListState, RoomListAction, RoomListNav> {
         let store = makeStore(state: RoomListState(isCreatePromptPresented: true), signInGate: gate)
         await store.send(.tapCreateRoom) {
             $0.isCreatePromptPresented = false
-            $0.isCheckingSignIn = true
+            $0.gate.isChecking = true
         }
-        await store.receive(.signInChecked(.guest)) {
-            $0.isCheckingSignIn = false
-            $0.isLoginSheetPresented = true
+        await store.receive(.gate(.checked(.requestSignIn))) {
+            $0.gate.isChecking = false
+            $0.gate.isLoginSheetPresented = true
         }
         return store
     }
 
     @Test("L1 — 회원이면 시트 없이 곧장 만들기 화면으로 간다")
     func gate_signedIn_navigatesToCreate() async {
-        let store = makeStore(signInGate: StubSignInGate(status: .signedIn))
-        await store.send(.tapCreateRoom) { $0.isCheckingSignIn = true }
+        let store = makeStore(signInGate: StubRoomCreationGate(status: .signedIn))
+        await store.send(.tapCreateRoom) { $0.gate.isChecking = true }
         await store.send(.tapCreateRoom)   // 확인 중 연타 — 두 번 push 하지 않는다
-        await store.receive(.signInChecked(.signedIn)) {
-            $0.isCheckingSignIn = false
+        await store.receive(.gate(.checked(.openForm(signIn: .notNeeded)))) {
+            $0.gate.isChecking = false
             $0.skipsNextCreatePrompt = true
         }
-        store.receiveNavigation(.goToCreateRoom)
+        store.receiveNavigation(.goToCreateRoom(signIn: .notNeeded))
         store.finish()
     }
 
     @Test("L1 — 비회원이면 만들기 화면 대신 로그인 시트를 띄운다")
     func gate_guest_showsLoginSheet() async {
-        let store = await guestSheetStore(StubSignInGate(status: .guest))
+        let store = await guestSheetStore(StubRoomCreationGate(status: .guest))
         #expect(store.currentState.skipsNextCreatePrompt == false)
         store.finish()
     }
 
     @Test("L1 — 회원 여부를 확인하지 못하면 시트 없이 네트워크 안내만 띄운다")
     func gate_unavailable_showsNetworkNoticeWithoutSheet() async {
-        let store = makeStore(signInGate: StubSignInGate(status: .unavailable))
-        await store.send(.tapCreateRoom) { $0.isCheckingSignIn = true }
-        await store.receive(.signInChecked(.unavailable)) {
-            $0.isCheckingSignIn = false
-            $0.signInNotice = .networkUnavailable
+        let store = makeStore(signInGate: StubRoomCreationGate(status: .unavailable))
+        await store.send(.tapCreateRoom) { $0.gate.isChecking = true }
+        await store.receive(.gate(.checked(.unavailable))) {
+            $0.gate.isChecking = false
+            $0.gate.notice = .networkUnavailable
         }
-        await store.send(.dismissSignInNotice) { $0.signInNotice = nil }
-        #expect(store.currentState.isLoginSheetPresented == false)
+        await store.send(.gate(.dismissNotice)) { $0.gate.notice = nil }
+        #expect(store.currentState.gate.isLoginSheetPresented == false)
         store.finish()
     }
 
     @Test("L2 — 로그인 중에는 시트를 연 채 중복 탭·닫기를 막고, 성공하면 시트를 닫고 만들기 화면으로 간다")
     func gate_signInSuccess_navigatesToCreate() async {
-        let gate = StubSignInGate(status: .guest, result: .signedIn)
+        let gate = StubRoomCreationGate(status: .guest, result: .signedIn)
         let store = await guestSheetStore(gate)
-        await store.send(.selectLoginProvider(.kakao)) { $0.isSigningIn = true }
-        await store.send(.selectLoginProvider(.apple))   // 진행 중 중복 탭 — 무시
-        await store.send(.dismissLoginSheet)             // 진행 중 닫기 — 무시
-        await store.receive(.signInFinished(.signedIn)) {
-            $0.isSigningIn = false
-            $0.isLoginSheetPresented = false
+        await store.send(.gate(.selectLoginProvider(.kakao))) { $0.gate.isSigningIn = true }
+        await store.send(.gate(.selectLoginProvider(.apple)))   // 진행 중 중복 탭 — 무시
+        await store.send(.gate(.dismissLoginSheet))             // 진행 중 닫기 — 무시
+        await store.receive(.gate(.signInFinished(.kakao, .signedIn))) {
+            $0.gate.isSigningIn = false
+            $0.gate.isLoginSheetPresented = false
             $0.skipsNextCreatePrompt = true
         }
-        store.receiveNavigation(.goToCreateRoom)
+        store.receiveNavigation(.goToCreateRoom(signIn: .completed(.kakao)))
         #expect(gate.receivedProvider == .kakao)
         #expect(gate.signInCount == 1)
         store.finish()
@@ -767,44 +767,56 @@ extension RoomListReducerTests {
 
     @Test("L3 — 로그인이 실패하면 시트를 유지하고 실패 안내를 띄운다. 다시 고르면 안내를 거둔다")
     func gate_signInFailure_keepsSheetAndShowsNotice() async {
-        let gate = StubSignInGate(status: .guest, result: .failed)
+        let gate = StubRoomCreationGate(status: .guest, result: .failed)
         let store = await guestSheetStore(gate)
-        await store.send(.selectLoginProvider(.apple)) { $0.isSigningIn = true }
-        await store.receive(.signInFinished(.failed)) {
-            $0.isSigningIn = false
-            $0.signInNotice = .signInFailed
+        await store.send(.gate(.selectLoginProvider(.apple))) { $0.gate.isSigningIn = true }
+        await store.receive(.gate(.signInFinished(.apple, .failed))) {
+            $0.gate.isSigningIn = false
+            $0.gate.notice = .signInFailed
         }
-        #expect(store.currentState.isLoginSheetPresented)
+        #expect(store.currentState.gate.isLoginSheetPresented)
 
         gate.result = .signedIn
-        await store.send(.selectLoginProvider(.kakao)) {
-            $0.isSigningIn = true
-            $0.signInNotice = nil
+        await store.send(.gate(.selectLoginProvider(.kakao))) {
+            $0.gate.isSigningIn = true
+            $0.gate.notice = nil
         }
-        await store.receive(.signInFinished(.signedIn)) {
-            $0.isSigningIn = false
-            $0.isLoginSheetPresented = false
+        await store.receive(.gate(.signInFinished(.kakao, .signedIn))) {
+            $0.gate.isSigningIn = false
+            $0.gate.isLoginSheetPresented = false
             $0.skipsNextCreatePrompt = true
         }
-        store.receiveNavigation(.goToCreateRoom)
+        store.receiveNavigation(.goToCreateRoom(signIn: .completed(.kakao)))
         store.finish()
     }
 
     @Test("L3 — 소셜 로그인을 취소하면 안내 없이 시트에 머문다")
     func gate_signInCancelled_keepsSheet() async {
-        let store = await guestSheetStore(StubSignInGate(status: .guest, result: .cancelled))
-        await store.send(.selectLoginProvider(.kakao)) { $0.isSigningIn = true }
-        await store.receive(.signInFinished(.cancelled)) { $0.isSigningIn = false }
-        #expect(store.currentState.isLoginSheetPresented)
+        let store = await guestSheetStore(StubRoomCreationGate(status: .guest, result: .cancelled))
+        await store.send(.gate(.selectLoginProvider(.kakao))) { $0.gate.isSigningIn = true }
+        await store.receive(.gate(.signInFinished(.kakao, .cancelled))) { $0.gate.isSigningIn = false }
+        #expect(store.currentState.gate.isLoginSheetPresented)
         store.finish()
     }
 
     @Test("L3 — 로그인 시트를 닫으면 만들기로 가지 않고, 유도 시트 억제 플래그도 남기지 않는다")
     func gate_dismissSheet_staysWithoutSkipFlag() async {
-        let store = await guestSheetStore(StubSignInGate(status: .guest))
-        await store.send(.dismissLoginSheet) { $0.isLoginSheetPresented = false }
-        await store.send(.dismissLoginSheet)
+        let store = await guestSheetStore(StubRoomCreationGate(status: .guest))
+        await store.send(.gate(.dismissLoginSheet)) { $0.gate.isLoginSheetPresented = false }
+        await store.send(.gate(.dismissLoginSheet))
         #expect(store.currentState.skipsNextCreatePrompt == false)
+        store.finish()
+    }
+
+    @Test("L2 — B안 비회원은 시트 없이 만들기 화면으로 가고, 폼이 로그인을 요청하게 한다")
+    func gate_guestOnSubmit_navigatesRequiringSignIn() async {
+        let store = makeStore(signInGate: StubRoomCreationGate(status: .guest, timing: .onSubmit))
+        await store.send(.tapCreateRoom) { $0.gate.isChecking = true }
+        await store.receive(.gate(.checked(.openForm(signIn: .required)))) {
+            $0.gate.isChecking = false
+            $0.skipsNextCreatePrompt = true
+        }
+        store.receiveNavigation(.goToCreateRoom(signIn: .required))
         store.finish()
     }
 }

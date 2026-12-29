@@ -2,6 +2,7 @@ import DesignSystem
 import Domain
 import Foundation
 import MVI
+import RoomCreationUI
 import SwiftUI
 
 /// 장소를 다른 방에 공유하는 바텀시트. Figma `004-2-2_다른 방에 공유 클릭`(`1672:73592`).
@@ -55,11 +56,20 @@ public struct RoomShareSheet<CoverItem: Identifiable, Cover: View>: View {
             grabber
             locationHeader
             newRoomRow
+                // 루트에는 만들기 커버가 붙어 있어 로그인 시트는 버튼 줄에 붙인다.
+                .roomCreationGateSheet(store?.state.gate ?? RoomCreationGateState()) { store?.send(.gate($0)) }
             dividerRow
             content
         }
         .background(.mhBackgroundElevatedNormal)
         .accessibilityIdentifier("RoomShare.sheet")
+        .overlay(alignment: .top) {
+            if let store {
+                RoomCreationGateNetworkNotice(state: store.state.gate) { store.send(.gate($0)) }
+                    .padding(.top, 12)
+            }
+        }
+        .animation(.easeInOut(duration: 0.2), value: store?.state.gate.notice)
         // 다른 presentation 설정과 달리 **여기** 붙는다(나머지는 띄우는 쪽 ``ArchiveShellView``) —
         // full 높이가 방 개수로 갈리는데(676/708) 그 개수는 시트 안에서 만드는 `RoomShareStore` 만
         // 안다. 껍데기에 두려면 껍데기가 Store 를 소유해야 하고, 그러면 "누가 띄웠는지 몰라도 되게"
@@ -341,6 +351,11 @@ private struct PreviewSavePin: SavePinToRoomsUseCase {
     func execute(pinID: PinID, roomIDs: Set<String>) async throws {}
 }
 
+private struct PreviewAccount: FetchProfileUseCase, SocialSignInUseCase {
+    func execute() async throws -> Profile { throw DomainError.unknown }
+    func execute(provider: SocialProvider) async throws -> SocialSignInOutcome { throw DomainError.unknown }
+}
+
 /// 프리뷰에는 띄울 flow 가 없다 — 커버 항목 자리만 채우는 빈 타입.
 private struct PreviewCoverItem: Identifiable { let id = 0 }
 
@@ -350,7 +365,14 @@ private struct PreviewCoverItem: Identifiable { let id = 0 }
         makeStore: {
             RoomShareStore(
                 RoomShareState(pinID: PinID("pin-0"), placeID: PlaceID("place-0")),
-                reduce: roomShareReducer(fetchTargets: PreviewShareTargets(), savePin: PreviewSavePin())
+                reduce: roomShareReducer(
+                    fetchTargets: PreviewShareTargets(),
+                    savePin: PreviewSavePin(),
+                    gate: RoomCreationGate(
+                        signInGate: SignInGate(fetchProfile: PreviewAccount(), signIn: PreviewAccount()),
+                        timing: DefaultRoomCreationSignInTimingUseCase()
+                    )
+                )
             )
         },
         createRoomItem: .constant(PreviewCoverItem?.none),

@@ -1,5 +1,6 @@
 import Domain
 import MVI
+import RoomCreationUI
 
 /// 다른 방에 공유 시트(Figma `004-2-2`, 기획 011-1) 상태.
 ///
@@ -24,8 +25,10 @@ public struct RoomShareState: Equatable {
     /// TODO: 실패 UI 미정(백엔드 미연동) — 재시도·스낵바 정책이 정해지면 붙인다.
     ///   지금은 실패를 흘리지 않고 state 에 남겨 두기만 한다.
     public var error: DomainError?
+    /// "새 방 만들기" 로그인 게이트.
+    public var gate = RoomCreationGateState()
 
-    public var canSubmit: Bool { selection.canSubmit && !isSaving }
+    public var canSubmit: Bool { selection.canSubmit && !isSaving && !gate.isChecking }
 
     /// 체크로 보이는 방 — 이미 저장된 방도 체크 상태다(기획 011-1 ④).
     public var checkedRoomIDs: Set<String> { alreadySavedRoomIDs.union(selection.ids) }
@@ -60,6 +63,8 @@ public enum RoomShareAction: Equatable {
     case toggleRoom(String)
     /// "새 방 만들기" 를 눌렀다 (기획 011-1 ③).
     case tapCreateRoom
+    /// 공동방 만들기 로그인 게이트의 진행.
+    case gate(RoomCreationGateAction)
     /// 공동방 만들기에서 돌아왔다. 만들었는지 아닌지에 따라 할 일이 갈린다.
     case createRoomFinished(RoomShareCreateRoomResult)
     case tapSubmit
@@ -73,7 +78,7 @@ public enum RoomShareNav: Equatable, Sendable {
     case didSave
     /// 공동방 만들기로. 시트를 **닫지 않고** 그 위에 덮는다 —
     /// 닫았다 다시 열면 고르던 방 선택이 사라진다(기획 011-1 ③).
-    case goToCreateRoom
+    case goToCreateRoom(signIn: RoomFormSignIn)
 }
 
 public typealias RoomShareStore = Store<RoomShareState, RoomShareAction, RoomShareNav>
@@ -81,7 +86,8 @@ public typealias RoomShareStore = Store<RoomShareState, RoomShareAction, RoomSha
 /// 순수 reduce. 의존성(UseCase)은 `Effect.run` 안에서만 사용한다.
 public func roomShareReducer(
     fetchTargets: FetchShareTargetsUseCase,
-    savePin: SavePinToRoomsUseCase
+    savePin: SavePinToRoomsUseCase,
+    gate: RoomCreationGate
 ) -> (inout RoomShareState, RoomShareAction) -> Effect<RoomShareAction, RoomShareNav> {
     /// 방 목록 조회. 진입(`.load`)과 새 방을 만들고 돌아왔을 때가 같은 경로를 쓴다 —
     /// 둘로 나누면 한쪽만 고쳐져 같은 화면이 두 목록을 갖게 된다.
@@ -96,6 +102,17 @@ public func roomShareReducer(
             } catch {
                 send(.loadFailed(error as? DomainError ?? .unknown))
             }
+        }
+    }
+
+    /// 로그인 게이트를 진행하고, 지나면 만들기 화면을 시트 위에 덮는다.
+    func advanceGate(
+        _ state: inout RoomShareState,
+        _ action: RoomCreationGateAction
+    ) -> Effect<RoomShareAction, RoomShareNav> {
+        switch state.gate.reduce(action, gate: gate, embed: { .gate($0) }) as RoomCreationGateOutcome<RoomShareAction, RoomShareNav> {
+        case .pending(let effect): return effect
+        case .passed(let signIn): return .navigate(.goToCreateRoom(signIn: signIn))
         }
     }
 
@@ -127,7 +144,10 @@ public func roomShareReducer(
             // 저장 중에는 나가지 않는다. 저장이 끝나면 시트가 닫히는데(`didSave`), 그때 시트 위에
             // 커버가 떠 있으면 닫힌 시트 위에 방 만들기만 남는다.
             guard !state.isSaving else { return .none }
-            return .navigate(.goToCreateRoom)
+            return advanceGate(&state, .check)
+
+        case .gate(let action):
+            return advanceGate(&state, action)
 
         case .createRoomFinished(let result):
             // 취소로 돌아왔으면 목록은 그대로다 — 같은 목록을 다시 받지 않는다.

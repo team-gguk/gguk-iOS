@@ -31,10 +31,13 @@ public struct HomeTabView: View {
                 content
                     .navigationDestination(for: HomeRoute.self) { route in
                         switch route {
-                        case .createRoom:
+                        case .createRoom(let signIn):
                             // 방 리스트 시트에서 진입 → 건너뛰기 없음(showsSkip: false)
                             // RoomFormView 가 내비바를 숨겨 엣지 백스와이프가 꺼지므로 되살린다.
-                            RoomFormView(makeStore: coordinator.makeRoomFormStore, showsSkip: false)
+                            RoomFormView(
+                                makeStore: { coordinator.makeRoomFormStore(signIn: signIn) },
+                                showsSkip: false
+                            )
                                 .enablesBackSwipe()
                         }
                     }
@@ -43,7 +46,9 @@ public struct HomeTabView: View {
             mapButtons
             placeDetailSheet
             savedToast
+            gateNetworkNotice
         }
+        .animation(.easeInOut(duration: 0.2), value: store?.state.gate.notice)
         .animation(.easeInOut(duration: 0.2), value: store?.state.savedToastID)
         .animation(.spring(duration: 0.35), value: coordinator.selectedPin?.id)
         // 011-1 「다른 방에 공유」. 지도·장소 상세를 **살려 둔 채** 그 위에 얹는다 —
@@ -211,6 +216,15 @@ public struct HomeTabView: View {
                     do { try await Task.sleep(for: .seconds(2)) } catch { return }
                     store.send(.dismissSavedToast(toastID))
                 }
+        }
+    }
+
+    /// 회원 여부를 확인하지 못했다는 안내. 저장 완료 스낵바와 같은 자리에 둔다.
+    @ViewBuilder
+    private var gateNetworkNotice: some View {
+        if let store {
+            RoomCreationGateNetworkNotice(state: store.state.gate) { store.send(.gate($0)) }
+                .padding(.bottom, 40)
         }
     }
 

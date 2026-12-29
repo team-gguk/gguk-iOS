@@ -140,6 +140,7 @@ private struct StubArchiveDeps: ArchiveDeps {
     var recordPinAccess: RecordPinAccessUseCase = StubRecordPinAccess()
     var fetchProfile: FetchProfileUseCase = StubFetchProfile()
     var signIn: SocialSignInUseCase = StubSocialSignIn()
+    var roomCreationSignInTiming: RoomCreationSignInTimingUseCase = DefaultRoomCreationSignInTimingUseCase()
     var roomCreationPromptSnooze = SnoozeSwitch(
         key: "ArchiveCoordinatorTests.prompt",
         period: .days(14),
@@ -348,7 +349,7 @@ struct ArchiveCoordinatorTests {
         let location = RoomDetailLocation(from: fixturePin)
         coordinator.handle(RoomDetailNav.shareLocation(location))
 
-        coordinator.handle(RoomShareNav.goToCreateRoom)
+        coordinator.handle(RoomShareNav.goToCreateRoom(signIn: .notNeeded))
 
         #expect(coordinator.shareCreateRoomChild != nil)
         // 시트가 살아 있어야 돌아왔을 때 고르던 선택이 남는다.
@@ -361,7 +362,7 @@ struct ArchiveCoordinatorTests {
     func shareCreateRoomStore_isWiredToFinish() async throws {
         let coordinator = makeCoordinator()
         coordinator.handle(RoomDetailNav.shareLocation(RoomDetailLocation(from: fixturePin)))
-        coordinator.handle(RoomShareNav.goToCreateRoom)
+        coordinator.handle(RoomShareNav.goToCreateRoom(signIn: .notNeeded))
         let child = try #require(coordinator.shareCreateRoomChild)
 
         var reported: RoomShareCreateRoomResult?
@@ -380,7 +381,7 @@ struct ArchiveCoordinatorTests {
     func shareCreateRoom_cancel_reportsCancelled() throws {
         let coordinator = makeCoordinator()
         coordinator.handle(RoomDetailNav.shareLocation(RoomDetailLocation(from: fixturePin)))
-        coordinator.handle(RoomShareNav.goToCreateRoom)
+        coordinator.handle(RoomShareNav.goToCreateRoom(signIn: .notNeeded))
         let child = try #require(coordinator.shareCreateRoomChild)
 
         var reported: RoomShareCreateRoomResult?
@@ -395,7 +396,7 @@ struct ArchiveCoordinatorTests {
     func shareCreateRoom_reportsOnce() throws {
         let coordinator = makeCoordinator()
         coordinator.handle(RoomDetailNav.shareLocation(RoomDetailLocation(from: fixturePin)))
-        coordinator.handle(RoomShareNav.goToCreateRoom)
+        coordinator.handle(RoomShareNav.goToCreateRoom(signIn: .notNeeded))
         let child = try #require(coordinator.shareCreateRoomChild)
 
         var reported: [RoomShareCreateRoomResult] = []
@@ -426,7 +427,7 @@ struct ArchiveCoordinatorTests {
     func roomFormNav_doesNotBumpRevision() {
         for nav: RoomFormNav in [.didSubmit(roomId: "room-1"), .didCancel, .didSkip] {
             let coordinator = makeCoordinator()
-            coordinator.handle(RoomListNav.goToCreateRoom)
+            coordinator.handle(RoomListNav.goToCreateRoom(signIn: .notNeeded))
             let before = coordinator.roomsRevision
 
             coordinator.handle(nav)
@@ -439,7 +440,7 @@ struct ArchiveCoordinatorTests {
     @Test("FR-007 — didSubmit 은 만든 방 id 를 남기고, 한 번만 소비된다")
     func didSubmit_recordsCreatedRoomID() {
         let coordinator = makeCoordinator()
-        coordinator.handle(RoomListNav.goToCreateRoom)
+        coordinator.handle(RoomListNav.goToCreateRoom(signIn: .notNeeded))
 
         coordinator.handle(RoomFormNav.didSubmit(roomId: "room-9"))
 
@@ -453,7 +454,7 @@ struct ArchiveCoordinatorTests {
     func cancelDoesNotRecordCreatedRoomID() {
         for nav: RoomFormNav in [.didCancel, .didSkip] {
             let coordinator = makeCoordinator()
-            coordinator.handle(RoomListNav.goToCreateRoom)
+            coordinator.handle(RoomListNav.goToCreateRoom(signIn: .notNeeded))
 
             coordinator.handle(nav)
 
@@ -461,13 +462,25 @@ struct ArchiveCoordinatorTests {
         }
     }
 
+    @Test("생성할 때 로그인을 요청해야 하면 두 진입의 폼 모두 그 상태로 열린다")
+    func requiresSignIn_reachesForms() throws {
+        let coordinator = makeCoordinator()
+        coordinator.handle(RoomListNav.goToCreateRoom(signIn: .required))
+        #expect(coordinator.path == [.createRoom(signIn: .required)])
+        #expect(coordinator.makeRoomFormStore(signIn: .required).state.requiresSignIn)
+        #expect(coordinator.makeRoomFormStore(signIn: .notNeeded).state.requiresSignIn == false)
+
+        coordinator.handle(RoomShareNav.goToCreateRoom(signIn: .required))
+        #expect(try #require(coordinator.shareCreateRoomChild).makeRoomFormStore().state.requiresSignIn)
+    }
+
     @Test("goToCreateRoom 은 방 만들기 화면을 push 하고 탭바를 감춘다")
     func handleGoToCreateRoom_pushes() {
         let coordinator = ArchiveCoordinator(deps: StubArchiveDeps())
 
-        coordinator.handle(RoomListNav.goToCreateRoom)
+        coordinator.handle(RoomListNav.goToCreateRoom(signIn: .notNeeded))
 
-        #expect(coordinator.path == [.createRoom])
+        #expect(coordinator.path == [.createRoom(signIn: .notNeeded)])
         #expect(coordinator.isFullBleedContentPresented)
     }
 
@@ -475,7 +488,7 @@ struct ArchiveCoordinatorTests {
     func handleRoomFormNav_popsToRoomList() {
         for nav: RoomFormNav in [.didSubmit(roomId: "room-1"), .didCancel, .didSkip] {
             let coordinator = ArchiveCoordinator(deps: StubArchiveDeps())
-            coordinator.handle(RoomListNav.goToCreateRoom)
+            coordinator.handle(RoomListNav.goToCreateRoom(signIn: .notNeeded))
 
             coordinator.handle(nav)
 
@@ -487,9 +500,9 @@ struct ArchiveCoordinatorTests {
     @Test("배선 — RoomForm Store 의 저장 확인이 path 에 반영된다")
     func roomFormStore_isWiredToPath() async {
         let coordinator = ArchiveCoordinator(deps: StubArchiveDeps())
-        coordinator.handle(RoomListNav.goToCreateRoom)
+        coordinator.handle(RoomListNav.goToCreateRoom(signIn: .notNeeded))
 
-        let store = coordinator.makeRoomFormStore()
+        let store = coordinator.makeRoomFormStore(signIn: .notNeeded)
         store.send(.roomNameChanged("민호야 잘하자"))   // reduce 가 확정 조건을 가드하므로 이름을 먼저 넣는다
         store.send(.tapSubmit)                        // 확인 다이얼로그를 띄우기만 한다
         store.send(.confirmSubmit)
@@ -798,7 +811,7 @@ struct ArchiveCoordinatorTests {
     @Test("push 된 화면이 남아 있어도 진입점이 걷어낸다")
     func open_clearsPushedRoute() {
         let coordinator = makeCoordinator()
-        coordinator.push(.createRoom)
+        coordinator.push(.createRoom(signIn: .notNeeded))
 
         coordinator.open(pin: fixturePin, in: fixtureRoom)
 

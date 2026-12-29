@@ -126,14 +126,9 @@ struct ArchiveShellView: View {
                             .presentationDetents([.height(RoomCreationPromptView.detentHeight)])
                             .presentationDragIndicator(.hidden)   // 그래버는 시트가 직접 그린다
                         case .signIn:
-                            SignInGateSheetContent(
-                                copy: .sharedRoomGate,
-                                isSigningIn: roomListStore.state.isSigningIn,
-                                isFailureVisible: roomListStore.state.signInNotice == .signInFailed,
-                                onSelect: { roomListStore.send(.selectLoginProvider($0)) },
-                                onDismiss: { roomListStore.send(.dismissLoginSheet) },
-                                onFailureExpired: { roomListStore.send(.dismissSignInNotice) }
-                            )
+                            RoomCreationGateSheetContent(state: roomListStore.state.gate) {
+                                roomListStore.send(.gate($0))
+                            }
                         }
                     }
             }
@@ -146,7 +141,7 @@ struct ArchiveShellView: View {
         // 방장 위임 카드도 같은 이유로 시트 밖에서 그린다 — 딤이 화면 전체를 덮어야 한다.
         .roomOwnerTransfer(store: detailStore)
         .animation(.easeInOut(duration: 0.2), value: toastMessage)
-        .animation(.easeInOut(duration: 0.2), value: roomListStore?.state.signInNotice)
+        .animation(.easeInOut(duration: 0.2), value: roomListStore?.state.gate.notice)
         .onChange(of: detent) { _, _ in sortMenuOpen = false }
         // **가드는 "생성"에만 걸고 "로드"에는 걸지 않는다.** 이 `.task` 는 껍데기가 다시 보일 때마다
         // 도는데(공동방 만들기에서 pop · 탭 복귀), `guard roomListStore == nil else { return }` 로
@@ -321,14 +316,14 @@ struct ArchiveShellView: View {
         Binding(
             get: {
                 guard let state = roomListStore?.state else { return nil }
-                if state.isLoginSheetPresented { return .signIn }
+                if state.gate.isLoginSheetPresented { return .signIn }
                 if state.isCreatePromptPresented { return .createPrompt }
                 return nil
             },
             set: { newValue in
                 guard newValue == nil, let state = roomListStore?.state else { return }
-                if state.isLoginSheetPresented {
-                    roomListStore?.send(.dismissLoginSheet)
+                if state.gate.isLoginSheetPresented {
+                    roomListStore?.send(.gate(.dismissLoginSheet))
                 } else if state.isCreatePromptPresented {
                     roomListStore?.send(.dismissCreatePrompt)
                 }
@@ -338,20 +333,14 @@ struct ArchiveShellView: View {
 
     /// 회원 여부를 확인하지 못했다는 안내 — 로그인 시트 없이 화면 바닥에 띄운다.
     @ViewBuilder private var networkNotice: some View {
-        if roomListStore?.state.signInNotice == .networkUnavailable {
+        if let roomListStore {
             VStack {
                 Spacer()
-                SignInGateNoticeSnackbar(.networkUnavailable)
-                    .padding(.horizontal, 20)
+                RoomCreationGateNetworkNotice(state: roomListStore.state.gate) { roomListStore.send(.gate($0)) }
                     .padding(.bottom, 40)   // 공유 완료 토스트(`toast`)와 같은 자리
             }
             .ignoresSafeArea(.container, edges: .bottom)
             .allowsHitTesting(false)
-            .transition(.opacity)
-            .task {
-                do { try await Task.sleep(for: .seconds(3)) } catch { return }
-                roomListStore?.send(.dismissSignInNotice)
-            }
         }
     }
 

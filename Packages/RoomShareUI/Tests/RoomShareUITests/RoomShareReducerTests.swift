@@ -1,8 +1,9 @@
 import Domain
 import Foundation
 import MVITestSupport
-import Testing
+import RoomCreationUI
 import RoomShareUI
+import Testing
 
 private func fixtureRoom(_ id: String) -> Room {
     Room(
@@ -49,11 +50,12 @@ struct RoomShareReducerTests {
     private func makeStore(
         targets: FetchShareTargetsUseCase = StubShareTargets(),
         savePin: SavePinToRoomsUseCase = SpySavePin(),
+        gate: StubRoomCreationGate = StubRoomCreationGate(status: .signedIn),
         state: RoomShareState? = nil
     ) -> TestStore<RoomShareState, RoomShareAction, RoomShareNav> {
         TestStore(
             state ?? RoomShareState(pinID: pinID, placeID: placeID),
-            reduce: roomShareReducer(fetchTargets: targets, savePin: savePin)
+            reduce: roomShareReducer(fetchTargets: targets, savePin: savePin, gate: gate.gate)
         )
     }
 
@@ -148,9 +150,37 @@ struct RoomShareReducerTests {
     func tapCreateRoom_navigates() async {
         let store = makeStore(state: loadedState(selected: ["room-1"]))
 
-        await store.send(.tapCreateRoom)   // 상태 변화 없음 — 시트는 그대로 살아 있다
-        store.receiveNavigation(.goToCreateRoom)
+        await store.send(.tapCreateRoom) { $0.gate.isChecking = true }
+        await store.receive(.gate(.checked(.openForm(signIn: .notNeeded)))) { $0.gate.isChecking = false }
+        store.receiveNavigation(.goToCreateRoom(signIn: .notNeeded))
 
+        store.finish()
+    }
+
+    @Test("L2 — 비회원은 A안이면 로그인 시트를, B안이면 로그인을 요청할 만들기 화면을 본다")
+    func tapCreateRoom_guest_followsTiming() async {
+        let before = makeStore(gate: StubRoomCreationGate(timing: .beforeForm), state: loadedState())
+        await before.send(.tapCreateRoom) { $0.gate.isChecking = true }
+        await before.receive(.gate(.checked(.requestSignIn))) {
+            $0.gate.isChecking = false
+            $0.gate.isLoginSheetPresented = true
+        }
+        before.finish()
+
+        let onSubmit = makeStore(gate: StubRoomCreationGate(timing: .onSubmit), state: loadedState())
+        await onSubmit.send(.tapCreateRoom) { $0.gate.isChecking = true }
+        await onSubmit.receive(.gate(.checked(.openForm(signIn: .required)))) { $0.gate.isChecking = false }
+        onSubmit.receiveNavigation(.goToCreateRoom(signIn: .required))
+        onSubmit.finish()
+    }
+
+    // 저장이 끝나면 시트가 닫히는데, 그때 만들기 화면이 뒤늦게 열리면 닫힌 시트 위에 남는다.
+    @Test("L1 — 회원 여부를 확인하는 동안에는 공유를 보내지 않는다")
+    func tapSubmit_ignoredWhileCheckingGate() async {
+        var state = loadedState(selected: ["room-1"])
+        state.gate.isChecking = true
+        let store = makeStore(state: state)
+        await store.send(.tapSubmit)
         store.finish()
     }
 

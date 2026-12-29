@@ -9,7 +9,8 @@ import SwiftUI
 /// 홈 탭 flow. 방 생성 등 하위 화면이 추가되면 Route 를 확장한다.
 public enum HomeRoute: Hashable {
     /// 공동방 만들기 (RoomCreationUI.RoomFormView) — 방 리스트 시트의 "방 만들기" 진입.
-    case createRoom
+    /// `signIn` 은 폼이 로그인을 어떻게 다룰지다.
+    case createRoom(signIn: RoomFormSignIn)
 }
 
 /// 지도 카메라를 내 위치로 옮겨 달라는 요청(005-1 현위치 버튼).
@@ -134,7 +135,8 @@ public final class HomeCoordinator: Coordinator {
                 lastViewedRoom: deps.lastViewedRoom,
                 homeGuide: deps.homeGuide,
                 savePin: deps.savePin,
-                fetchShareTargets: deps.fetchShareTargets
+                fetchShareTargets: deps.fetchShareTargets,
+                gate: RoomCreationGate(deps: deps)
             ),
             handle: { [weak self] in self?.handle($0) }
         )
@@ -159,7 +161,7 @@ public final class HomeCoordinator: Coordinator {
     func makeRoomShareStore(pin: Pin) -> RoomShareStore {
         Store(
             RoomShareState(pinID: pin.id, placeID: pin.place.id),
-            reduce: roomShareReducer(fetchTargets: deps.fetchShareTargets, savePin: deps.savePin),
+            reduce: roomShareReducer(fetchTargets: deps.fetchShareTargets, savePin: deps.savePin, gate: RoomCreationGate(deps: deps)),
             handle: { [weak self] in self?.handle($0) }
         )
     }
@@ -169,16 +171,16 @@ public final class HomeCoordinator: Coordinator {
         case .didSave:
             sharingPin = nil
             homeStore?.send(.sharedToOtherRooms)   // 013-2 저장 완료 토스트
-        case .goToCreateRoom:
+        case .goToCreateRoom(let signIn):
             // 시트를 닫지 않는다 — 자식이 시트 위를 덮고, 끝나면 시트가 그 자리에 그대로 있다.
-            shareCreateRoomChild = HomeShareCreateRoomCoordinator(deps: deps)
+            shareCreateRoomChild = HomeShareCreateRoomCoordinator(deps: deps, signIn: signIn)
         }
     }
 
     /// 공동방 만들기 Store 팩토리.
-    func makeRoomFormStore() -> RoomFormStore {
+    func makeRoomFormStore(signIn: RoomFormSignIn) -> RoomFormStore {
         RoomCreationUI.makeRoomFormStore(
-            .create(create: deps.createRoom),
+            .create(create: deps.createRoom, signIn: signIn, gate: RoomCreationGate(deps: deps)),
             handle: { [weak self] in self?.handle($0) }
         )
     }
@@ -187,8 +189,8 @@ public final class HomeCoordinator: Coordinator {
 
     func handle(_ nav: HomeNav) {
         switch nav {
-        case .goToCreateRoom:
-            push(.createRoom)
+        case .goToCreateRoom(let signIn):
+            push(.createRoom(signIn: signIn))
         case .openPlaceDetail(let card):
             selectedPin = card
         }
