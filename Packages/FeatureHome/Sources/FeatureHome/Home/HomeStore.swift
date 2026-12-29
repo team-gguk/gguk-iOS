@@ -492,9 +492,8 @@ private func advanceGate(
     _ action: RoomCreationGateAction,
     _ gate: RoomCreationGate
 ) -> Effect<HomeAction, HomeNav> {
-    switch state.gate.reduce(action, gate: gate, embed: { .gate($0) }) as RoomCreationGateOutcome<HomeAction, HomeNav> {
-    case .pending(let effect): return effect
-    case .passed(let signIn): return .navigate(.goToCreateRoom(signIn: signIn))
+    gate.reduce(&state, at: \.gate, action, embed: { .gate($0) }) { _, signIn in
+        .navigate(.goToCreateRoom(signIn: signIn))
     }
 }
 

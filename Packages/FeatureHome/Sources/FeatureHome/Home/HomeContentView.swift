@@ -485,10 +485,7 @@ struct HomeMascotView: View {
                 homeGuide: PreviewHomeGuide(),
                 savePin: PreviewSavePin(),
                 fetchShareTargets: PreviewShareTargets(),
-                gate: RoomCreationGate(
-                    signInGate: SignInGate(fetchProfile: PreviewAccount(), signIn: PreviewAccount()),
-                    timing: DefaultRoomCreationSignInTimingUseCase()
-                )
+                gate: previewGate
             )
         )
     )
@@ -506,10 +503,7 @@ struct HomeMascotView: View {
                 homeGuide: PreviewHomeGuide(),
                 savePin: PreviewSavePin(),
                 fetchShareTargets: PreviewShareTargets(),
-                gate: RoomCreationGate(
-                    signInGate: SignInGate(fetchProfile: PreviewAccount(), signIn: PreviewAccount()),
-                    timing: DefaultRoomCreationSignInTimingUseCase()
-                )
+                gate: previewGate
             )
         )
     )
@@ -523,6 +517,11 @@ private struct PreviewFetchRooms: FetchRoomsUseCase {
 private struct PreviewShareTargets: FetchShareTargetsUseCase {
     func execute(placeID: PlaceID) async throws -> [ShareTarget] { [] }
 }
+
+private let previewGate = RoomCreationGate(
+    signInGate: SignInGate(fetchProfile: PreviewAccount(), signIn: PreviewAccount()),
+    timing: DefaultRoomCreationSignInTimingUseCase()
+)
 
 /// 프리뷰 전용 — 프리뷰에서는 만들기를 누르지 않아 호출되지 않는다.
 private struct PreviewAccount: FetchProfileUseCase, SocialSignInUseCase {

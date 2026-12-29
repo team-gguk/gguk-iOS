@@ -89,15 +89,33 @@ public enum RoomCreationGateAction: Equatable, Sendable {
     case dismissNotice
 }
 
-public enum RoomCreationGateOutcome<Action, Nav> {
-    /// 아직 게이트 안이다. 화면은 이 Effect 를 그대로 돌려준다.
+public extension RoomCreationGate {
+    /// 화면의 reduce 가 게이트 액션을 넘기는 곳. 지난 뒤 할 일(화면 열기·저장)만 화면이 `onPassed` 로 정한다.
+    ///
+    /// `onPassed` 는 화면 State 전체를 받는다 — 게이트 조각을 고치는 중에는 화면이 자기 State 를 함께 고칠 수 없다.
+    func reduce<State, Action, Nav>(
+        _ state: inout State,
+        at gateState: WritableKeyPath<State, RoomCreationGateState>,
+        _ action: RoomCreationGateAction,
+        embed: @escaping @Sendable (RoomCreationGateAction) -> Action,
+        onPassed: (inout State, RoomFormSignIn) -> Effect<Action, Nav>
+    ) -> Effect<Action, Nav> {
+        let outcome: RoomCreationGateOutcome<Action, Nav> = state[keyPath: gateState].reduce(action, gate: self, embed: embed)
+        switch outcome {
+        case .pending(let effect): return effect
+        case .passed(let signIn): return onPassed(&state, signIn)
+        }
+    }
+}
+
+private enum RoomCreationGateOutcome<Action, Nav> {
+    /// 아직 게이트 안이다.
     case pending(Effect<Action, Nav>)
     /// 게이트를 지났다.
     case passed(signIn: RoomFormSignIn)
 }
 
-public extension RoomCreationGateState {
-    /// 게이트의 전이. 지난 뒤 할 일(화면 열기·저장)은 화면마다 달라 ``RoomCreationGateOutcome`` 으로 돌려준다.
+private extension RoomCreationGateState {
     mutating func reduce<Action, Nav>(
         _ action: RoomCreationGateAction,
         gate: RoomCreationGate,

@@ -172,10 +172,7 @@ private func advanceGate(
     _ action: RoomCreationGateAction,
     _ gate: RoomCreationGate
 ) -> Effect<RoomListAction, RoomListNav> {
-    switch state.gate.reduce(action, gate: gate, embed: { .gate($0) }) as RoomCreationGateOutcome<RoomListAction, RoomListNav> {
-    case .pending(let effect):
-        return effect
-    case .passed(let signIn):
+    gate.reduce(&state, at: \.gate, action, embed: { .gate($0) }) { state, signIn in
         state.skipsNextCreatePrompt = true
         return .navigate(.goToCreateRoom(signIn: signIn))
     }

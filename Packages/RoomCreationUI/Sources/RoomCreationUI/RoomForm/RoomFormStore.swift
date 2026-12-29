@@ -284,10 +284,7 @@ public func roomFormReducer(
             return save(&state, deps)
         case .gate(let action):
             guard case .create(_, _, let gate?) = deps else { return .none }
-            switch state.gate.reduce(action, gate: gate, embed: { .gate($0) }) as RoomCreationGateOutcome<RoomFormAction, RoomFormNav> {
-            case .pending(let effect):
-                return effect
-            case .passed(let signIn):
+            return gate.reduce(&state, at: \.gate, action, embed: { .gate($0) }) { state, signIn in
                 state.requiresSignIn = false
                 if case .completed(let provider) = signIn {
                     state.signInNotice = RoomFormSignInNotice(provider: provider, resumesSubmit: true)
