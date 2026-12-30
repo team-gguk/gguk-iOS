@@ -439,7 +439,7 @@ struct ArchiveShellView: View {
                     sortMenuPresented: $sortMenuOpen
                 )
             } else {
-                // 003-1 ① — 드롭다운은 방 상세(004-1 ⑥)와 **같은 5가지**이고 기본은 "전체" 다.
+                // 003-1 ① — 드롭다운은 방 상세(004-1 ⑥)와 **같은 4가지**이고 기본은 "최신순" 이다.
                 MHFilterBar(
                     sortOptions: Self.sortOptions,
                     selectedSort: sortIndexBinding(
@@ -588,7 +588,7 @@ struct ArchiveShellView: View {
         return (RoomListContentView.Metric.peek, RoomListContentView.Metric.half(roomCount: roomCount))
     }
 
-    /// 003-1 ① · 004-1 ⑥ — 두 화면이 같은 5가지를 같은 순서로 그린다.
+    /// 003-1 ① · 004-1 ⑥ — 두 화면이 같은 4가지를 같은 순서로 그린다.
     private static let sortOptions = PinSort.allCases.map(\.menuTitle)
 
     private func roomCategoryBinding(_ store: RoomListStore) -> Binding<Int> {
@@ -604,7 +604,7 @@ struct ArchiveShellView: View {
 
     /// 인덱스 ↔ ``PinSort`` 변환. `MHFilterBar` 가 인덱스로만 말하기 때문에 필요하다.
     ///
-    /// 방 리스트(003-1 ①)와 방 상세(004-1 ⑥)가 **같은 5가지를 같은 순서로** 그리므로 변환 규칙도
+    /// 방 리스트(003-1 ①)와 방 상세(004-1 ⑥)가 **같은 4가지를 같은 순서로** 그리므로 변환 규칙도
     /// 하나다 — 무엇을 읽고 어느 액션으로 보낼지만 화면마다 다르다.
     ///
     /// 범위 밖 인덱스는 무시한다. `MHFilterBar` 가 같은 배열을 그려 정상 경로에서는 오지 않지만,

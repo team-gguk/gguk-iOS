@@ -139,11 +139,11 @@ struct PinRepositoryImplTests {
         let client = StubHTTPClient(json: "[]")
         let sut = PinRepositoryImpl(client: client)
 
-        _ = try await sut.pins(roomID: "room-7", sort: .all, category: .all, origin: nil)
+        _ = try await sut.pins(roomID: "room-7", sort: .latest, category: .all, origin: nil)
 
         #expect(await client.lastPath == "api/v1/pins")
         #expect(await client.query("roomId") == "room-7")
-        #expect(await client.query("sort") == "all")
+        #expect(await client.query("sort") == "latest")
         #expect(await client.query("category") == "all")
         #expect(await client.query("page") == nil)
         #expect(await client.query("pageSize") == nil)
@@ -155,10 +155,10 @@ struct PinRepositoryImplTests {
         let client = StubHTTPClient(json: "[]")
         let sut = PinRepositoryImpl(client: client)
 
-        _ = try await sut.pins(roomID: nil, sort: .all, category: .all, origin: nil)
+        _ = try await sut.pins(roomID: nil, sort: .latest, category: .all, origin: nil)
 
         #expect(await client.query("roomId") == nil)
-        #expect(await client.query("sort") == "all")
+        #expect(await client.query("sort") == "latest")
     }
 
     // 정렬·필터를 서버가 하므로 이 매핑이 어긋나면 화면이 조용히 엉뚱한 목록을 받는다.
@@ -166,7 +166,6 @@ struct PinRepositoryImplTests {
     func pins_sortWireValues() async throws {
         let expected: [(PinSort, String)] = [
             (.recommended, "ggukPick"),
-            (.all, "all"),
             (.latest, "latest"),
             (.distance, "distance"),
             (.comment, "commented"),
@@ -194,7 +193,7 @@ struct PinRepositoryImplTests {
             let client = StubHTTPClient(json: "[]")
             let sut = PinRepositoryImpl(client: client)
 
-            _ = try await sut.pins(roomID: "r", sort: .all, category: category, origin: nil)
+            _ = try await sut.pins(roomID: "r", sort: .latest, category: category, origin: nil)
 
             #expect(await client.query("category") == wire, "\(category)")
         }
@@ -222,7 +221,7 @@ struct PinRepositoryImplTests {
         let client = StubHTTPClient(json: "[]")
         let sut = PinRepositoryImpl(client: client)
 
-        _ = try await sut.pins(roomID: "r", sort: .all, category: .all, origin: nil)
+        _ = try await sut.pins(roomID: "r", sort: .latest, category: .all, origin: nil)
 
         #expect(await client.query("lat") == nil)
         #expect(await client.query("lng") == nil)
@@ -258,7 +257,7 @@ struct PinRepositoryImplTests {
                       "category": null, "mapUrl": null },
            "images": null, "createdBy": null, "createdAt": "2026-08-01T09:00:00Z",
            "commentCount": 7 }]
-        """)).pins(roomID: "room-1", sort: .all, category: .all, origin: nil)
+        """)).pins(roomID: "room-1", sort: .latest, category: .all, origin: nil)
         #expect(pins.map(\.commentCount) == [7])
 
         let detail = try await PinRepositoryImpl(client: StubHTTPClient(json: """
@@ -281,7 +280,7 @@ struct PinRepositoryImplTests {
            "images": null, "createdBy": null, "createdAt": "2026-08-01T09:00:00Z" }]
         """))
 
-        let pins = try await sut.pins(roomID: nil, sort: .all, category: .all, origin: nil)
+        let pins = try await sut.pins(roomID: nil, sort: .latest, category: .all, origin: nil)
 
         #expect(pins.count == 1)
         #expect(pins[0].commentCount == 0)
@@ -301,7 +300,7 @@ struct PinRepositoryImplTests {
         let sut = PinRepositoryImpl(client: StubHTTPClient(error: NetworkError.server(statusCode: 500)))
 
         await #expect(throws: DomainError.pinsFetchFailed) {
-            try await sut.pins(roomID: "r", sort: .all, category: .all, origin: nil)
+            try await sut.pins(roomID: "r", sort: .latest, category: .all, origin: nil)
         }
     }
 
@@ -310,7 +309,7 @@ struct PinRepositoryImplTests {
         let sut = PinRepositoryImpl(client: StubHTTPClient(error: NetworkError.cancelled))
 
         await #expect(throws: CancellationError.self) {
-            try await sut.pins(roomID: "r", sort: .all, category: .all, origin: nil)
+            try await sut.pins(roomID: "r", sort: .latest, category: .all, origin: nil)
         }
     }
 

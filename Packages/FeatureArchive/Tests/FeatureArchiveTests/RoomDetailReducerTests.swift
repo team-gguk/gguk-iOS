@@ -188,7 +188,7 @@ struct RoomDetailReducerTests {
 
     private func loadedState(
         pins: [Pin] = fixturePins,
-        sort: PinSort = .all,
+        sort: PinSort = .latest,
         category: PlaceCategoryFilter = .all
     ) -> RoomDetailState {
         RoomDetailState(
@@ -231,12 +231,12 @@ struct RoomDetailReducerTests {
     func selectSort() async {
         let reordered = fixturePins.reversed().map { $0 }   // 서버가 다른 순서를 준 상황
         let store = makeStore(
-            StubFetchPins(resultsBySort: [.latest: reordered]),
+            StubFetchPins(resultsBySort: [.comment: reordered]),
             state: loadedState()
         )
 
-        await store.send(.selectSort(.latest)) { $0.sort = .latest }
-        await store.receive(.loaded(reordered, for: PinQuery(sort: .latest))) {
+        await store.send(.selectSort(.comment)) { $0.sort = .comment }
+        await store.receive(.loaded(reordered, for: PinQuery(sort: .comment))) {
             $0.pins = reordered
             $0.locations = locations(reordered)
         }
@@ -379,7 +379,7 @@ struct RoomDetailReducerTests {
         // 좌표가 서기 전에는 sort 를 건드리지 않는다 — 좌표 없이 `sort=distance` 를 보내면
         // 서버가 400 으로 거절한다.
         await store.send(.selectSort(.distance)) { $0.isLocating = true }
-        #expect(store.currentState.sort == .all)
+        #expect(store.currentState.sort == .latest)
 
         await store.receive(.locationResolved(.coordinate(fixtureOrigin))) {
             $0.isLocating = false
@@ -406,7 +406,7 @@ struct RoomDetailReducerTests {
         await store.send(.selectSort(.distance)) { $0.isLocating = true }
         await store.receive(.locationResolved(.permissionDenied)) { $0.isLocating = false }
 
-        #expect(store.currentState.sort == .all)
+        #expect(store.currentState.sort == .latest)
         #expect(store.currentState.myCoordinate == nil)
         #expect(store.currentState.locations == locations())
         store.finish()
@@ -422,7 +422,7 @@ struct RoomDetailReducerTests {
         await store.send(.selectSort(.distance)) { $0.isLocating = true }
         await store.receive(.locationResolved(.unavailable)) { $0.isLocating = false }
 
-        #expect(store.currentState.sort == .all)
+        #expect(store.currentState.sort == .latest)
         #expect(store.currentState.locations == locations())
         store.finish()
     }
@@ -459,14 +459,14 @@ struct RoomDetailReducerTests {
         let store = makeStore(state: loadedState())
 
         await store.send(.selectSort(.distance)) { $0.isLocating = true }
-        await store.send(.selectSort(.latest)) {
+        await store.send(.selectSort(.comment)) {
             $0.isLocating = false
-            $0.sort = .latest
+            $0.sort = .comment
         }
-        await store.receive(.loaded(fixturePins, for: PinQuery(sort: .latest)))
+        await store.receive(.loaded(fixturePins, for: PinQuery(sort: .comment)))
         await store.receive(.locationResolved(.coordinate(fixtureOrigin)))
 
-        #expect(store.currentState.sort == .latest)
+        #expect(store.currentState.sort == .comment)
         #expect(store.currentState.myCoordinate == nil)
         store.finish()
     }

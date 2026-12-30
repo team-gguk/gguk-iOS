@@ -170,16 +170,11 @@ extension RoomDetailRoom {
 /// 홈이 `PinFilter.chipTitle` 로 같은 일을 한다(`HomeContentView.swift:421`).
 ///
 /// **선언 순서가 곧 노출 순서다** — ``RoomDetailSortMenu`` 와 peek 의 `MHFilterBar` 가
-/// `PinSort.allCases` 를 그대로 그린다. 순서는 시안 `2542:125333` 의 열린 드롭다운과 맞췄다.
-/// 첫 항목이 기본 선택은 아니다 — 기본은 `.all` 이다(PRD "5종이며 기본값은 `전체`다").
-///
-/// **방 상세와 방 리스트가 같은 5가지를 쓴다** — 003-1 ① 이 "필터 drop down : 5가지로 필터링하여
-/// 볼 수 있다 / '전체'로 기본 선택되어있다" 로 못박아 두 화면의 항목이 같다.
+/// `PinSort.allCases` 를 그대로 그린다. 방 상세와 방 리스트가 같은 4가지를 쓴다.
 extension PinSort {
     var menuTitle: String {
         switch self {
         case .recommended: "꾹 Pick"
-        case .all: "전체"
         case .latest: "최신순"
         case .distance: "거리순"
         case .comment: "코멘트순"

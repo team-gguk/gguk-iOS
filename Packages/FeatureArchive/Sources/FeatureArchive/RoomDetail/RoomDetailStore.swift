@@ -7,7 +7,7 @@ struct RoomDetailState: Equatable {
     var pins: [Pin] = []
     var locations: [RoomDetailLocation] = []
     /// 고른 정렬 기준. **서버가 이 값으로 정렬해 준다** — 화면은 받은 순서를 그대로 그린다.
-    var sort: PinSort = .all
+    var sort: PinSort = .latest
     /// 고른 카테고리 칩. 목록은 고정 3종이라 state 가 들지 않는다(``PlaceCategoryFilter/allCases``).
     var category: PlaceCategoryFilter = .all
     var viewMode: RoomDetailViewMode = .list

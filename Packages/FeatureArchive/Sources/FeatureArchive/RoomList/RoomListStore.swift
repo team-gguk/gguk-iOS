@@ -53,7 +53,7 @@ public struct RoomListState: Equatable {
     public init(
         rooms: [Room] = [],
         filter: Int = 0,
-        roomSort: PinSort = .all,
+        roomSort: PinSort = .latest,
         category: PlaceCategoryFilter = .all,
         isCreatePromptPresented: Bool = false
     ) {

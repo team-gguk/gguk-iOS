@@ -10,10 +10,10 @@ import Domain
 /// `RoomListAction` 이 public 이라(그 화면의 State·Action 이 모듈 밖으로 열려 있다) 이 타입도
 /// 함께 열어 둔다 — 방 상세 쪽 `RoomDetailAction` 은 internal 이라 이 제약이 없다.
 public struct PinQuery: Equatable, Sendable {
-    public var sort: PinSort = .all
+    public var sort: PinSort = .latest
     public var category: PlaceCategoryFilter = .all
 
-    public init(sort: PinSort = .all, category: PlaceCategoryFilter = .all) {
+    public init(sort: PinSort = .latest, category: PlaceCategoryFilter = .all) {
         self.sort = sort
         self.category = category
     }

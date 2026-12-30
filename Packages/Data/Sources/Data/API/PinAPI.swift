@@ -35,7 +35,7 @@ enum PinAPI {
     ///     있으면 그냥 함께 보낸다(``cards(roomID:filter:origin:)`` 와 같은 규약).
     static func list(
         roomID: String?,
-        sort: PinSort = .all,
+        sort: PinSort = .latest,
         category: PlaceCategoryFilter = .all,
         origin: Coordinate? = nil
     ) -> Endpoint<[PinDTO]> {
@@ -141,11 +141,10 @@ enum PinAPI {
     }
 
     /// 목록 정렬 기준 → 서버 `sort` 값. 홈 덱(``sort(for:)``)과 **엔드포인트가 달라 값 집합도
-    /// 다르다** — 이쪽에만 `all`·`commented` 가 있고 `nearby` 대신 `distance` 다.
+    /// 다르다** — 이쪽에만 `commented` 가 있고 `nearby` 대신 `distance` 다.
     private static func wire(for sort: PinSort) -> String {
         switch sort {
         case .recommended: "ggukPick"
-        case .all: "all"
         case .latest: "latest"
         case .distance: "distance"
         case .comment: "commented"

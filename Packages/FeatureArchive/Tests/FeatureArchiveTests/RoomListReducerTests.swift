@@ -315,12 +315,12 @@ struct RoomListReducerTests {
     func selectRoomSort() async {
         let reordered = fixturePins.reversed().map { $0 }
         let store = makeStore(
-            fetchPins: StubFetchPins(resultsBySort: [.latest: reordered]),
+            fetchPins: StubFetchPins(resultsBySort: [.comment: reordered]),
             state: RoomListState(rooms: fixtureRooms, filter: 2)
         )
 
-        await store.send(.selectRoomSort(.latest)) { $0.roomSort = .latest }
-        await store.receive(.pinsLoaded(reordered, for: PinQuery(sort: .latest))) { $0.pins = reordered }
+        await store.send(.selectRoomSort(.comment)) { $0.roomSort = .comment }
+        await store.receive(.pinsLoaded(reordered, for: PinQuery(sort: .comment))) { $0.pins = reordered }
 
         #expect(store.currentState.rooms == fixtureRooms)
         store.finish()
@@ -353,7 +353,7 @@ struct RoomListReducerTests {
         )
 
         await store.send(.selectRoomSort(.distance)) { $0.isLocatingForSort = true }
-        #expect(store.currentState.roomSort == .all)   // 좌표 전에는 세우지 않는다
+        #expect(store.currentState.roomSort == .latest)   // 좌표 전에는 세우지 않는다
 
         let origin = Coordinate(latitude: 37.4966, longitude: 127.0530)
         await store.receive(.sortLocationResolved(.coordinate(origin))) {
@@ -390,17 +390,16 @@ struct RoomListReducerTests {
         await store.send(.selectRoomSort(.distance)) { $0.isLocatingForSort = true }
         await store.receive(.sortLocationResolved(.permissionDenied)) { $0.isLocatingForSort = false }
 
-        #expect(store.currentState.roomSort == .all)
+        #expect(store.currentState.roomSort == .latest)
         #expect(store.currentState.myCoordinate == nil)
         store.finish()   // 마커 재조회가 나갔다면 미처리 effect 로 여기서 걸린다
     }
 
-    // 003-1 ① — "5가지로 필터링하여 볼 수 있다 / '전체'로 기본 선택되어있다".
-    // 방 개수에 따라 늘고 주는 목록이 아니다(방 상세 004-1 ⑥ 과 같은 고정 5가지).
-    @Test("003-1 ① — 드롭다운 기본값은 '전체' 이고 항목은 5가지다")
-    func roomSort_defaultIsAll() {
-        #expect(RoomListState().roomSort == .all)
-        #expect(PinSort.allCases.count == 5)
+    // 방 개수에 따라 늘고 주는 목록이 아니다(방 상세와 같은 고정 4가지).
+    @Test("SYS-004 — 드롭다운 기본값은 '최신순' 이고 항목은 4가지다")
+    func roomSort_defaultIsLatest() {
+        #expect(RoomListState().roomSort == .latest)
+        #expect(PinSort.allCases.count == 4)
     }
 
     @Test("L1 — loaded 는 방이 줄어도 드롭다운 선택을 건드리지 않는다")

@@ -9,17 +9,16 @@ import Testing
 /// 테스트(`RoomDetailSortingTests`·업종 필터 테스트)는 서버 몫이 되며 함께 걷었다.
 @Suite("정렬·카테고리 표기")
 struct RoomDetailFilterLabelTests {
-    // 시안 `2542:125333` 의 열린 드롭다운이 이 순서다. `allCases` 를 그대로 그리므로
-    // 선언 순서가 어긋나면 화면 순서도 어긋난다.
-    @Test("정렬은 5종이고 순서는 꾹 Pick → 전체 → 최신순 → 거리순 → 코멘트순이다")
+    // `allCases` 를 그대로 그리므로 선언 순서가 어긋나면 화면 순서도 어긋난다.
+    @Test("정렬은 4종이고 순서는 꾹 Pick → 최신순 → 거리순 → 코멘트순이다")
     func sortOrder() {
-        #expect(PinSort.allCases.map(\.menuTitle) == ["꾹 Pick", "전체", "최신순", "거리순", "코멘트순"])
+        #expect(PinSort.allCases.map(\.menuTitle) == ["꾹 Pick", "최신순", "거리순", "코멘트순"])
     }
 
-    // 첫 항목이 기본 선택은 아니다 — PRD 「목록 정렬 기준」이 "5종이며 기본값은 `전체`다" 로 못박았다.
-    @Test("정렬 기본값은 첫 항목이 아니라 '전체' 다")
-    func sortDefaultIsAll() {
-        #expect(RoomDetailState(room: .sample).sort == .all)
+    // 첫 항목이 기본 선택은 아니다(SYS-004 Flow G).
+    @Test("정렬 기본값은 첫 항목이 아니라 '최신순' 이다")
+    func sortDefaultIsLatest() {
+        #expect(RoomDetailState(room: .sample).sort == .latest)
         #expect(PinSort.allCases.first == .recommended)
     }
 
