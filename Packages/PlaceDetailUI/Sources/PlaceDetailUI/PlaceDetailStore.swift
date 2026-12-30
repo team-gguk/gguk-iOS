@@ -35,6 +35,8 @@ public struct PlaceDetailState: Equatable {
     var menuCommentID: PinCommentID?
     /// ⑭ 코멘트 삭제 확인 다이얼로그. nil 이면 닫혀 있다.
     var commentDeletion: PlaceDetailCommentDeletion?
+    /// 방금 지운 코멘트. nil 이 아니면 삭제 완료 안내를 띄운다. 연달아 지우면 값이 바뀌어 안내 시간이 새로 돈다.
+    var deletedCommentID: PinCommentID?
     /// 현위치 버튼이 내 위치를 기다리는 중. 연타로 위치 요청(과 시스템 팝업)을 겹쳐 내보내지 않는다.
     ///
     /// 좌표는 담지 않는다 — 이 화면이 쓸 일이 없고(카메라는 지도가 든다), 들고 있으면 두 번째
@@ -88,6 +90,8 @@ public enum PlaceDetailAction: Equatable {
     case confirmDeleteComment
     case commentDeleted(PinCommentID)
     case commentDeleteFailed(DomainError)
+    /// 삭제 완료 안내를 거둔다 — 화면이 잠깐 띄웠다 스스로 부른다.
+    case dismissCommentDeletedNotice(PinCommentID)
     case tapClose
     case tapShare
 }
@@ -377,6 +381,13 @@ func placeDetailReducer(
         case .commentDeleted(let id):
             state.commentDeletion = nil
             state.comments.removeAll { $0.id == id }
+            state.deletedCommentID = id
+            return .none
+
+        case .dismissCommentDeletedNotice(let id):
+            // 그 사이 다른 코멘트를 지웠으면 새 안내다 — 앞선 안내의 타이머가 거두지 못하게 한다.
+            guard state.deletedCommentID == id else { return .none }
+            state.deletedCommentID = nil
             return .none
 
         case .commentDeleteFailed:

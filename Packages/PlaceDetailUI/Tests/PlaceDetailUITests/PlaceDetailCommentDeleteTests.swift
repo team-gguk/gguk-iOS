@@ -149,6 +149,7 @@ struct PlaceDetailCommentDeleteTests {
         #expect(store.currentState.comments == [mine, theirs])
         await store.receive(.commentDeleted(mine.id)) {
             $0.commentDeletion = nil
+            $0.deletedCommentID = mine.id
             $0.comments = [theirs]
         }
         store.finish()
@@ -169,6 +170,7 @@ struct PlaceDetailCommentDeleteTests {
         }
         await store.receive(.commentDeleted(mine.id)) {
             $0.commentDeletion = nil
+            $0.deletedCommentID = mine.id
             $0.comments = []
         }
 
@@ -220,6 +222,7 @@ struct PlaceDetailCommentDeleteTests {
         await store.send(.confirmDeleteComment)   // effect 없음
         await store.receive(.commentDeleted(mine.id)) {
             $0.commentDeletion = nil
+            $0.deletedCommentID = mine.id
             $0.comments = []
         }
         store.finish()
@@ -276,6 +279,26 @@ struct PlaceDetailCommentDeleteTests {
         #expect(store.currentState.commentDeletion == nil)
         await store.send(.confirmDeleteComment)
         #expect(store.currentState.comments == [mine])
+        store.finish()
+    }
+
+    // MARK: - 삭제 완료 안내
+
+    @Test("L1 — 안내 시간이 끝나면 거둔다")
+    func dismissCommentDeletedNotice() async {
+        let store = makeStore(comments: [theirs])
+        await store.send(.commentDeleted(mine.id)) { $0.deletedCommentID = mine.id }
+        await store.send(.dismissCommentDeletedNotice(mine.id)) { $0.deletedCommentID = nil }
+        store.finish()
+    }
+
+    @Test("L1 — 연달아 지우면 앞선 안내의 타이머가 새 안내를 거두지 않는다")
+    func dismissCommentDeletedNotice_ignoresStale() async {
+        let store = makeStore(comments: [])
+        await store.send(.commentDeleted(mine.id)) { $0.deletedCommentID = mine.id }
+        await store.send(.commentDeleted(theirs.id)) { $0.deletedCommentID = theirs.id }
+        await store.send(.dismissCommentDeletedNotice(mine.id))
+        #expect(store.currentState.deletedCommentID == theirs.id)
         store.finish()
     }
 }

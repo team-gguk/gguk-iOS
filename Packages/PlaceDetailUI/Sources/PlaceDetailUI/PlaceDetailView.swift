@@ -30,6 +30,8 @@ public struct PlaceDetailView: View {
             header
             content
         }
+        .overlay(alignment: .bottom) { commentDeletedNotice }
+        .animation(.easeInOut(duration: 0.2), value: store.state.deletedCommentID)
         .onChange(of: detent) { _, newValue in
             guard newValue != .full else { return }
             collapseRef.isCollapsed = false
@@ -49,6 +51,21 @@ public struct PlaceDetailView: View {
                     store.send(.confirmDeleteComment)
                 }
             )
+        }
+    }
+
+    @ViewBuilder private var commentDeletedNotice: some View {
+        if let id = store.state.deletedCommentID {
+            MHSnackbar(title: "댓글을 삭제했어요.", icon: .checkThick)
+                .padding(.horizontal, 20)
+                .padding(.bottom, 40)
+                .allowsHitTesting(false)
+                .transition(.opacity)
+                .accessibilityIdentifier("PlaceDetail.commentDeletedNotice")
+                .task(id: id) {
+                    do { try await Task.sleep(for: .seconds(3)) } catch { return }
+                    store.send(.dismissCommentDeletedNotice(id))
+                }
         }
     }
 
