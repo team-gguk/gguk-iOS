@@ -24,11 +24,11 @@ import SwiftUI
 /// > 메뉴가 열린 모습은 ``MHMenu`` 와 동일하게 `ImageRenderer` 로는 렌더되지 않아 **시뮬레이터로만
 /// > 육안 확인**된다.
 ///
-/// > **`dateText`**: 코멘트 작성 시각 표기(예: "3일 전" · "2027.01.01"). Figma `comment`(4942:209197):
+/// > **`dateText`**: 코멘트 작성 시각 표기(예: "3일 전" · "2027년 01월 01일"). Figma `comment`(4942:209197):
 /// > 본문과 **한 컨테이너(gap 4)** 에 담겨 본문 아래 **우측 정렬**, `Caption 2/Regular`(11pt) ·
 /// > `Label/Alternative`. 시안의 컨테이너 상한(`max-h 140`)은 위와 같은 이유로 쓰지 않으므로, 날짜가
 /// > 있으면 그 행만큼 전체 높이가 늘어난다. `nil` 이면 그 행 자체를 그리지 않는다. 문자열 계산(상대/절대
-/// > 표기 규칙)은 DS 몫이 아니라 호출부가 만들어 넘긴다(``CommentDateText``, PlaceDetailUI).
+/// > 표기 규칙)은 DS 몫이 아니라 호출부가 만들어 넘긴다.
 ///
 /// ```swift
 /// MHComment(avatar: Image("me"), name: "이름", comment: "친구가 남긴 코멘트입니다.")
@@ -199,10 +199,10 @@ public struct MHComment: View {
 
 #Preview("MHComment — 작성 시각") {
     VStack(alignment: .leading, spacing: 24) {
-        MHComment(avatar: nil, name: "이름", comment: "방금 남긴 코멘트입니다.", dateText: "방금 전")
+        MHComment(avatar: nil, name: "이름", comment: "방금 남긴 코멘트입니다.", dateText: "방금")
         MHComment(avatar: nil, name: "이름", comment: "3일 전 코멘트입니다.", dateText: "3일 전")
         MHComment(
-            avatar: nil, name: "이름", comment: "11일 넘게 지난 코멘트입니다.", dateText: "2026.08.20",
+            avatar: nil, name: "이름", comment: "7일 넘게 지난 코멘트입니다.", dateText: "2026년 08월 20일",
             menuItems: [MHMenuItem("댓글 삭제") {}]
         )   // 날짜 + 케밥 동시 노출
     }

@@ -1,3 +1,4 @@
+import Core
 import Domain
 import Foundation
 
@@ -60,7 +61,7 @@ extension NotificationListItem {
             id: notification.id.value,
             title: notification.title,
             subtitle: notification.targetName,
-            time: NotificationElapsedTime.text(since: notification.createdAt, now: now),
+            time: ElapsedTimeText.text(since: notification.createdAt, now: now),
             imageURL: notification.thumbnailURL,
             destination: Destination(notification.destination)
         )
@@ -74,32 +75,6 @@ private extension NotificationListItem.Destination {
         case .room(let roomID): self = .room(roomID: roomID)
         case .saveError: self = .saveError
         case .unresolved: self = .unresolved
-        }
-    }
-}
-
-// MARK: - NotificationElapsedTime
-
-/// FR-003 경과시간 포맷 — 1시간 미만 `방금` / 24시간 미만 `N시간 전` / 7일 미만 `N일 전` /
-/// 그 이상 `N월 N일`(연도 미포함). ``PlaceDetailSaveAge`` 처럼 매핑과 분리된 순수 함수로 둬
-/// 시간 계산만 독립적으로 경계값 테스트한다.
-enum NotificationElapsedTime {
-    private static let hour: TimeInterval = 3600
-    private static let day: TimeInterval = 24 * 3600
-    private static let week: TimeInterval = 7 * 24 * 3600
-
-    /// SC-005 경계값: 59분 / 60분 / 23시간59분 / 24시간 / 6일23시간 / 7일.
-    static func text(since createdAt: Date, now: Date, calendar: Calendar = .current) -> String {
-        let elapsed = now.timeIntervalSince(createdAt)
-        if elapsed < hour {
-            return "방금"
-        } else if elapsed < day {
-            return "\(Int(elapsed / hour))시간 전"
-        } else if elapsed < week {
-            return "\(Int(elapsed / day))일 전"
-        } else {
-            let components = calendar.dateComponents([.month, .day], from: createdAt)
-            return "\(components.month ?? 0)월 \(components.day ?? 0)일"
         }
     }
 }

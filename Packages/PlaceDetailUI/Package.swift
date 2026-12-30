@@ -8,6 +8,7 @@ let package = Package(
         .library(name: "PlaceDetailUI", targets: ["PlaceDetailUI"]),
     ],
     dependencies: [
+        .package(path: "../Core"),
         .package(path: "../MVI"),
         .package(path: "../DesignSystem"),
         .package(path: "../Domain"),
@@ -16,7 +17,7 @@ let package = Package(
     targets: [
         .target(
             name: "PlaceDetailUI",
-            dependencies: ["MVI", "DesignSystem", "Domain", "ProfileSetupUI"],
+            dependencies: ["Core", "MVI", "DesignSystem", "Domain", "ProfileSetupUI"],
             resources: [.process("Resources")]
         ),
         .testTarget(

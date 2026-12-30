@@ -8,6 +8,7 @@ let package = Package(
         .library(name: "FeatureNotification", targets: ["FeatureNotification"]),
     ],
     dependencies: [
+        .package(path: "../Core"),
         .package(path: "../DesignSystem"),
         .package(path: "../Domain"),
         .package(path: "../FlowCoordination"),
@@ -16,7 +17,7 @@ let package = Package(
     targets: [
         .target(
             name: "FeatureNotification",
-            dependencies: ["DesignSystem", "Domain", "FlowCoordination", "MVI"],
+            dependencies: ["Core", "DesignSystem", "Domain", "FlowCoordination", "MVI"],
             resources: [.process("Resources")]
         ),
         .testTarget(
