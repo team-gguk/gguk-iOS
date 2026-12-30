@@ -40,7 +40,7 @@ struct RoomOwnerTransferCard: View {
 
     private var header: some View {
         VStack(spacing: Metric.textGap) {
-            Text("새 방장을 정해주세요")
+            Text("새 방장을 선택해 주세요")
                 .mhTypography(.body1ReadingBold)
                 .foregroundStyle(Color.mhLabelNormal)
                 .accessibilityIdentifier("RoomOwnerTransfer.title")
@@ -56,7 +56,7 @@ struct RoomOwnerTransferCard: View {
     private var message: String {
         transfer.failed
             ? "방장을 넘기지 못했어요. 잠시 후 다시 시도해 주세요."
-            : "방장은 혼자 나갈 수 없어요. 방장을 넘길 참여자를 골라주세요."
+            : "선택한 멤버가 앞으로 이 방을 관리해요."
     }
 
     private var list: some View {
@@ -106,7 +106,7 @@ struct RoomOwnerTransferCard: View {
     private var buttons: some View {
         HStack(spacing: Metric.buttonGap) {
             button("취소", isConfirm: false, isEnabled: !transfer.isSubmitting, action: onCancel)
-            button("넘기고 나가기", isConfirm: true, isEnabled: transfer.canSubmit, action: onConfirm)
+            button("다음", isConfirm: true, isEnabled: transfer.canSubmit, action: onConfirm)
         }
     }
 

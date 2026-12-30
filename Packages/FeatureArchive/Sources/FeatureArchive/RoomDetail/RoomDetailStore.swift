@@ -180,8 +180,7 @@ func roomDetailReducer(
                 guard state.isOwner else { return .none }
                 return .navigate(.editRoom(room))
             case .leaveRoom:
-                // 나가면 방이 사라지는 경우인지는 `Room` 이 가른다 — 문구가 갈린다.
-                state.leave = RoomDetailLeave(deletesRoom: room.deletesWhenLeft(by: state.currentMemberID))
+                state.leave = RoomDetailLeave(room: room, viewer: state.currentMemberID)
                 return .none
             }
 
@@ -297,6 +296,12 @@ func roomDetailReducer(
 
         case .confirmLeave:
             guard let leave = state.leave, !leave.isSubmitting else { return .none }
+            // 나가기를 먼저 보내지 않는다 — 그 사이 다른 멤버가 모두 나갔으면 넘기려던 방이 삭제된다.
+            if leave.kind == .ownerWithMembers, let transfer = RoomOwnerTransfer(room: room) {
+                state.leave = nil
+                state.ownerTransfer = transfer
+                return .none
+            }
             state.leave?.isSubmitting = true
             state.leave?.failed = false
             return .run { send in
@@ -318,20 +323,14 @@ func roomDetailReducer(
         // 409 는 실패가 아니라 **다음 절차의 요구**다 — 안내 대신 새 방장 고르기로 넘어간다.
         case .leaveFailed(.ownerTransferRequired):
             state.leave = nil
-            let candidates = room.ownerTransferCandidates
-                .map {
-                    RoomOwnerTransferCandidate(
-                        id: $0.userId, nickname: $0.nickname, avatarColor: $0.avatarColor
-                    )
-                }
             // 넘길 사람이 없는데 서버가 위임을 요구했다 — 손에 든 멤버 목록이 낡았다는 뜻이다
             // (그 사이 다른 사람이 들어왔다). 빈 목록을 띄우면 빠져나갈 길이 없어, 대신 나가기
             // 다이얼로그를 실패 상태로 되돌려 다시 시도할 수 있게 둔다.
-            guard !candidates.isEmpty else {
-                state.leave = RoomDetailLeave(deletesRoom: false, failed: true)
+            guard let transfer = RoomOwnerTransfer(room: room) else {
+                state.leave = RoomDetailLeave(kind: .ownerWithMembers, failed: true)
                 return .none
             }
-            state.ownerTransfer = RoomOwnerTransfer(candidates: candidates)
+            state.ownerTransfer = transfer
             return .none
 
         case .leaveFailed:
@@ -363,7 +362,7 @@ func roomDetailReducer(
             state.ownerTransfer?.failed = false
             return .run { send in
                 do {
-                    // 위임과 나가기는 **한 동작**이다 — 사용자가 고른 건 "넘기고 나가기" 하나다.
+                    // 위임과 나가기는 **한 동작**이다 — 사용자가 고른 건 "방장을 넘기고 나가기" 하나다.
                     // 위임만 성공하고 멈추면 방장이 바뀐 채 그대로 남아 되돌릴 방법이 없다.
                     try await transferRoomOwner.execute(roomId: room.id, nextOwnerId: nextOwnerID)
                     try await leaveRoom.execute(roomId: room.id)

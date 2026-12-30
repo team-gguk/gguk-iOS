@@ -90,11 +90,16 @@ struct RoomDetailRoom: Equatable {
 /// 타입으로 막기 위해서다.
 /// 방 나가기 확인 다이얼로그(004-5). nil 이면 닫혀 있다.
 struct RoomDetailLeave: Equatable, Identifiable {
-    /// 내가 나가면 **방이 사라지는가** — 방장이 마지막 멤버인 경우다.
-    ///
-    /// 서버가 그렇게 동작하고(스펙: "방장+마지막 멤버면 방 삭제"), 별도의 방 삭제 API 도 없다.
-    /// 문구로 그 사실을 알려 주지 않으면 사용자는 "나만 빠진다" 고 읽는다.
-    let deletesRoom: Bool
+    enum Kind: Equatable {
+        case member
+        /// 방장이고 다른 멤버가 있다 — 확인하면 새 방장 고르기로 넘어간다.
+        case ownerWithMembers
+        /// 방장이 마지막 멤버라 나가면 **방이 사라진다.** 서버가 그렇게 동작하고 별도의 방 삭제 API 도
+        /// 없다. 문구로 알려 주지 않으면 사용자는 "나만 빠진다" 고 읽는다.
+        case soloOwner
+    }
+
+    let kind: Kind
     /// 요청을 보내고 기다리는 중 — 두 버튼을 모두 잠가 연타로 두 번 보내지 않는다.
     var isSubmitting = false
     /// 나가기가 실패했다. 다이얼로그는 열어 두고 문구만 바꿔 재시도할 수 있게 한다 —
@@ -103,9 +108,39 @@ struct RoomDetailLeave: Equatable, Identifiable {
 
     /// 화면에 하나만 뜬다 — 항목을 가릴 id 가 필요 없다.
     var id: String { "leave" }
+
+    var title: String {
+        switch kind {
+        case .member: "이 방에서 나갈까요?"
+        case .ownerWithMembers: "방장을 넘기고 나갈까요?"
+        case .soloOwner: "방을 나가면 삭제돼요"
+        }
+    }
+
+    var message: String {
+        if failed { return "방에서 나가지 못했어요. 잠시 후 다시 시도해 주세요." }
+        return switch kind {
+        case .member: "나가면 이 방을 더 이상 볼 수 없어요\n방의 장소와 댓글은 그대로 남아요"
+        case .ownerWithMembers: "방장은 나가기 전에 다른 멤버에게\n방장을 넘겨야 해요"
+        case .soloOwner: "혼자 있는 방이라 나가면 방과 저장한 장소가 모두 사라지고, 다시 되돌릴 수 없어요."
+        }
+    }
 }
 
-/// 방장 위임 대상 고르기. 서버가 409(`OWNER_TRANSFER_REQUIRED`)로 요구했을 때만 선다.
+extension RoomDetailLeave {
+    init(room: Room, viewer: MemberID?) {
+        let kind: Kind = if room.deletesWhenLeft(by: viewer) {
+            .soloOwner
+        } else if room.isOwned(by: viewer) {
+            .ownerWithMembers
+        } else {
+            .member
+        }
+        self.init(kind: kind)
+    }
+}
+
+/// 방장 위임 대상 고르기. 방장이 나가기를 확인했거나, 서버가 409(`OWNER_TRANSFER_REQUIRED`)로 요구하면 선다.
 ///
 /// **확정 시안이 없다**(Figma 3개 페이지 전수 확인 — 004-5 방편집/나가기 프레임도, API 스펙이
 /// 말하는 "방장 위임 대상 선택 모달" 도 파일에 없다). 디자인이 오면 이 상태는 그대로 두고
@@ -128,6 +163,17 @@ struct RoomOwnerTransferCandidate: Equatable, Identifiable {
     let id: String
     let nickname: String
     let avatarColor: AvatarColor?
+}
+
+extension RoomOwnerTransfer {
+    /// 넘길 사람이 없으면 nil.
+    init?(room: Room) {
+        let candidates = room.ownerTransferCandidates.map {
+            RoomOwnerTransferCandidate(id: $0.userId, nickname: $0.nickname, avatarColor: $0.avatarColor)
+        }
+        guard !candidates.isEmpty else { return nil }
+        self.init(candidates: candidates)
+    }
 }
 
 struct RoomDetailDeletion: Equatable, Identifiable {

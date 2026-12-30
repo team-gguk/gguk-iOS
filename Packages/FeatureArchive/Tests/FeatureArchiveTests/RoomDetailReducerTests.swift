@@ -758,7 +758,7 @@ struct RoomDetailReducerTests {
         var state = RoomDetailState(room: RoomDetailRoom(from: room))
         state.currentMemberID = isOwner ? StubCurrentMember.owner.id : StubCurrentMember.member.id
         state.isOwner = isOwner
-        state.leave = RoomDetailLeave(deletesRoom: room.deletesWhenLeft(by: state.currentMemberID))
+        state.leave = RoomDetailLeave(room: room, viewer: state.currentMemberID)
         return state
     }
 
@@ -770,7 +770,7 @@ struct RoomDetailReducerTests {
 
         await store.send(.selectMoreMenuItem(.leaveRoom)) {
             $0.isMoreMenuPresented = false
-            $0.leave = RoomDetailLeave(deletesRoom: false)
+            $0.leave = RoomDetailLeave(kind: .member)
         }
 
         store.finish()   // navigate 가 나갔다면 미처리 nav 로 여기서 걸린다
@@ -788,7 +788,7 @@ struct RoomDetailReducerTests {
 
         await store.send(.selectMoreMenuItem(.leaveRoom)) {
             $0.isMoreMenuPresented = false
-            $0.leave = RoomDetailLeave(deletesRoom: true)
+            $0.leave = RoomDetailLeave(kind: .soloOwner)
         }
 
         store.finish()
@@ -844,12 +844,42 @@ struct RoomDetailReducerTests {
 
     // MARK: 방장 위임 (409)
 
+    @Test("SYS-007 — 나가기 확인 문구는 멤버·방장·혼자인 방장이 다르다")
+    func leaveCopy() {
+        let member = RoomDetailLeave(room: fixtureCrowdedRoom, viewer: StubCurrentMember.member.id)
+        #expect(member.title == "이 방에서 나갈까요?")
+        #expect(member.message == "나가면 이 방을 더 이상 볼 수 없어요\n방의 장소와 댓글은 그대로 남아요")
+
+        let owner = RoomDetailLeave(room: fixtureCrowdedRoom, viewer: StubCurrentMember.owner.id)
+        #expect(owner.title == "방장을 넘기고 나갈까요?")
+        #expect(owner.message == "방장은 나가기 전에 다른 멤버에게\n방장을 넘겨야 해요")
+
+        #expect(RoomDetailLeave(room: fixtureSoloRoom, viewer: StubCurrentMember.owner.id).kind == .soloOwner)
+    }
+
+    // 나가기 요청이 나갔다면 `.leaveSucceeded` 가 미처리로 남아 finish 에서 걸린다.
+    @Test("L1 — 방장이 확인하면 나가기를 보내지 않고 새 방장 고르기로 넘어간다")
+    func confirmLeave_ownerWithMembers_opensTransfer() async {
+        let store = makeStore(room: fixtureCrowdedRoom, state: leavingState(fixtureCrowdedRoom))
+
+        await store.send(.confirmLeave) {
+            $0.leave = nil
+            $0.ownerTransfer = RoomOwnerTransfer(candidates: [
+                RoomOwnerTransferCandidate(id: "u2", nickname: "유빈", avatarColor: .cyan),
+                RoomOwnerTransferCandidate(id: "u3", nickname: "윤지", avatarColor: nil),
+            ])
+        }
+
+        store.finish()
+    }
+
+    // 내가 방장이 된 걸 화면이 모르는 경우(그 사이 위임받음)라 멤버로 나가기를 보냈다.
     @Test("L2 — 409 는 실패가 아니라 위임 요구다: 나를 뺀 참여자 목록을 띄운다")
     func confirmLeave_ownerTransferRequired() async {
         let store = makeStore(
             leaveRoom: StubLeaveRoom(error: .ownerTransferRequired),
             room: fixtureCrowdedRoom,
-            state: leavingState(fixtureCrowdedRoom)
+            state: leavingState(fixtureCrowdedRoom, isOwner: false)
         )
 
         await store.send(.confirmLeave) { $0.leave?.isSubmitting = true }
@@ -875,7 +905,7 @@ struct RoomDetailReducerTests {
 
         await store.send(.confirmLeave) { $0.leave?.isSubmitting = true }
         await store.receive(.leaveFailed(.ownerTransferRequired)) {
-            $0.leave = RoomDetailLeave(deletesRoom: false, failed: true)
+            $0.leave = RoomDetailLeave(kind: .ownerWithMembers, failed: true)
             $0.ownerTransfer = nil
         }
 
