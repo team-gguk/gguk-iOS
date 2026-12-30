@@ -5,8 +5,14 @@ import Testing
 struct RoomDetailMenuCatalogTests {
     @Test("장소 메뉴는 공유·삭제 두 항목만 낸다 — \"장소 이동\"은 넣지 않는다")
     func locationItemsOrder() {
-        #expect(RoomDetailMenuItemID.allCases == [.shareLocation, .deleteLocation])
-        #expect(RoomDetailMenuCatalog.locationItems { _ in }.count == 2)
+        #expect(RoomDetailMenuCatalog.locationItemIDs(canDelete: true) == [.shareLocation, .deleteLocation])
+        #expect(RoomDetailMenuCatalog.locationItems(canDelete: true) { _ in }.count == 2)
+    }
+
+    @Test("내가 등록하지 않은 장소에는 삭제 항목이 아예 없다 — 비활성이 아니라 미표시")
+    func locationItemsWithoutDelete() {
+        #expect(RoomDetailMenuCatalog.locationItemIDs(canDelete: false) == [.shareLocation])
+        #expect(RoomDetailMenuCatalog.locationItems(canDelete: false) { _ in }.count == 1)
     }
 
     @Test("각 항목의 라벨은 비어 있지 않고 서로 다르다")

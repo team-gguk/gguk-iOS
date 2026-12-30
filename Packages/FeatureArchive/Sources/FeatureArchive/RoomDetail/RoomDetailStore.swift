@@ -23,7 +23,7 @@ struct RoomDetailState: Equatable {
     /// 신원을 아직 못 받았거나 조회에 실패하면 `false` 로 남는다. 모르는 쪽을 "방장 아님" 으로
     /// 두어야 남의 방에 편집 항목이 붙는 사고가 나지 않는다.
     var isOwner = false
-    /// 내 신원. 나가기 확인 문구("방이 사라진다")를 `Room` 에 물을 때 넘긴다.
+    /// 내 신원. 나가기 확인 문구("방이 사라진다")를 `Room` 에, 장소를 지울 수 있는지를 `Pin` 에 물을 때 넘긴다.
     var currentMemberID: MemberID?
     var isLoadingCurrentMember = false
     /// 거리순(004-1 ⑥)의 기준점인 내 위치. 한 번 받아 두고 이 화면이 사는 동안 다시 묻지 않는다 —
@@ -45,6 +45,11 @@ struct RoomDetailState: Equatable {
     /// 지금 화면이 고른 조회 조건. 요청을 낼 때와 응답을 받아들일지 판단할 때 같은 값을 봐야 해서
     /// 한자리에서 만든다.
     var query: PinQuery { PinQuery(sort: sort, category: category) }
+
+    /// 이 장소를 지울 수 있는가. 메뉴 노출과 reduce 의 방어가 같은 답을 봐야 해서 한자리에서 정한다.
+    func canDelete(_ id: RoomDetailLocation.ID) -> Bool {
+        pins.first { $0.id.value == id }?.isRegistered(by: currentMemberID) ?? false
+    }
 }
 
 enum RoomDetailAction: Equatable {
@@ -209,8 +214,7 @@ func roomDetailReducer(
             guard case .coordinate(let coordinate) = result else {
                 // 좌표를 못 얻었다(권한 거부 · 측위 실패). 정렬은 고르기 전 값 그대로 두고 목록도
                 // 손대지 않는다 — `.distance` 를 세워 두면 라벨만 "거리순" 이고 목록은 원본이라
-                // 거짓말이 된다. 드롭다운이 그대로인 것이 곧 "거리순이 걸리지 않았다" 는 표시다
-                // (`.deleteFailed` 와 같은 결).
+                // 거짓말이 된다. 드롭다운이 그대로인 것이 곧 "거리순이 걸리지 않았다" 는 표시다.
                 //
                 // 시안 004-1 에는 이 실패를 알리는 화면(토스트·안내·설정 앱 유도)이 **없다**.
                 // 없는 UI 를 지어내지 않고, `CurrentLocationResult` 가 사유(`permissionDenied` /
@@ -241,6 +245,8 @@ func roomDetailReducer(
             return .navigate(.openPlaceDetail(pin))
 
         case .tapDeleteLocation(let id):
+            // 남이 등록한 장소에는 항목 자체가 없지만, 노출 판정을 뷰에만 맡기지 않는다.
+            guard state.canDelete(id) else { return .none }
             state.deletion = RoomDetailDeletion(locationID: id)
             return .none
 
@@ -255,6 +261,7 @@ func roomDetailReducer(
             else { return .none }
 
             state.deletion?.isSubmitting = true
+            state.deletion?.failed = false
             return .run { send in
                 do {
                     try await deletePin.execute(pinID: pin.id)
@@ -277,9 +284,9 @@ func roomDetailReducer(
             return .none
 
         case .deleteFailed:
-            // 실패 피드백(토스트)은 시안 004-1-3-1 에 없다. 다이얼로그만 닫고 목록은 손대지 않는다 —
-            // 지우려던 장소가 그 자리에 남아 있는 것이 곧 "안 지워졌다"는 표시다.
-            state.deletion = nil
+            // 다이얼로그를 닫지 않는다 — 닫으면 "눌렀는데 아무 일도 없다" 로 보인다(`.leaveFailed` 와 같은 결).
+            state.deletion?.isSubmitting = false
+            state.deletion?.failed = true
             return .none
 
         // MARK: 방 나가기 (004-5)

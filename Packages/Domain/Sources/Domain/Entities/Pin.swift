@@ -37,4 +37,12 @@ public struct Pin: Equatable, Identifiable, Sendable {
         self.commentCount = commentCount
         self.createdAt = createdAt
     }
+
+    /// `viewer` 가 이 장소를 등록한 사람인가 — 장소는 등록한 사람만 지울 수 있다(방장도 예외가 아니다, [SYS-019]).
+    ///
+    /// 내 신원이나 등록자를 모르면 false 다 — 둘 다 모를 때 `nil == nil` 로 "내 것" 이 되면 안 된다.
+    public func isRegistered(by viewer: MemberID?) -> Bool {
+        guard let viewer else { return false }
+        return createdBy?.id == viewer
+    }
 }

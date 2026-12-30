@@ -57,7 +57,9 @@ struct RoomDetailView: View {
         .mhDialog(item: store.state.deletion) { deletion in
             MHDialog(
                 title: "이 장소를 삭제할까요?",
-                message: "장소에 등록된 사진과 댓글이 모두 삭제되며, 다시 되돌릴 수 없어요.",
+                message: deletion.failed
+                    ? "장소를 삭제하지 못했어요. 잠시 후 다시 시도해 주세요."
+                    : "장소에 등록된 사진과 댓글이 모두 삭제되며, 다시 되돌릴 수 없어요.",
                 cancel: MHAction("취소", isEnabled: !deletion.isSubmitting) { store.send(.cancelDelete) },
                 confirm: MHAction("삭제", isEnabled: !deletion.isSubmitting) { store.send(.confirmDelete) }
             )
@@ -153,7 +155,9 @@ struct RoomDetailView: View {
             get: { menuLocationID == location.id },
             set: { overlay = $0 ? .locationMenu(location.id) : nil }
         )
-        let items = RoomDetailMenuCatalog.locationItems { select($0, for: location) }
+        let items = RoomDetailMenuCatalog.locationItems(canDelete: store.state.canDelete(location.id)) {
+            select($0, for: location)
+        }
         // 목록 끝쪽 행은 아래로 펼치면 시트 클립에 잘린다 → 위로 연다.
         let placement: MHLocationCardMenuPlacement = index >= locations.count - 2 ? .above : .below
 

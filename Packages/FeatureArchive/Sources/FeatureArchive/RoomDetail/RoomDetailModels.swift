@@ -134,6 +134,8 @@ struct RoomDetailDeletion: Equatable, Identifiable {
     let locationID: RoomDetailLocation.ID
     /// 확인을 누른 뒤 응답을 기다리는 중 — 두 버튼을 모두 잠가 연타로 두 번 지우는 걸 막는다.
     var isSubmitting = false
+    /// 삭제가 실패했다. 나가기(``RoomDetailLeave/failed``)처럼 열어 둔 채 문구만 바꿔 재시도하게 한다.
+    var failed = false
 
     var id: RoomDetailLocation.ID { locationID }
 }

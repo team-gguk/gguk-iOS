@@ -493,15 +493,45 @@ struct RoomDetailReducerTests {
 
     @Test("L1 — 케밥의 '장소 삭제' 는 확인 다이얼로그만 연다. 되돌릴 수 없는 조작이라 즉시 지우지 않는다")
     func tapDeleteLocation_opensDialog() async {
-        let store = makeStore(state: loadedState())
+        let state = registeredState(by: StubCurrentMember.member, viewer: StubCurrentMember.member.id)
+        let store = makeStore(state: state)
 
-        await store.send(.tapDeleteLocation(fixturePins[1].id.value)) {
-            $0.deletion = RoomDetailDeletion(locationID: fixturePins[1].id.value)
+        await store.send(.tapDeleteLocation("mine")) {
+            $0.deletion = RoomDetailDeletion(locationID: "mine")
         }
 
-        #expect(store.currentState.pins == fixturePins)
-        #expect(store.currentState.locations == locations())
+        #expect(store.currentState.pins == state.pins)
+        #expect(store.currentState.locations == state.locations)
         store.finish()
+    }
+
+    // [SYS-019] Flow B — "장소를 등록한 사람만 지울 수 있다. 방장도 … 지울 수 없다."
+    @Test("L1 — 남이 등록했거나 등록자·내 신원을 모르는 장소는 방장이어도 지울 수 없다", arguments: [
+        (StubCurrentMember.member, StubCurrentMember.owner.id),
+        (nil, StubCurrentMember.owner.id),
+        (StubCurrentMember.member, nil),
+        (nil, nil),
+    ] as [(MemberProfile?, MemberID?)])
+    func tapDeleteLocation_notRegistrant(registrant: MemberProfile?, viewer: MemberID?) async {
+        let state = registeredState(by: registrant, viewer: viewer)
+        let store = makeStore(state: state)
+
+        #expect(!state.canDelete("mine"))
+        await store.send(.tapDeleteLocation("mine"))   // 상태 변화 없음
+
+        store.finish()
+    }
+
+    /// 장소 하나(`mine`)를 `registrant` 가 등록했고 `viewer` 가 보고 있는 방.
+    private func registeredState(by registrant: MemberProfile?, viewer: MemberID?) -> RoomDetailState {
+        var state = loadedState(pins: [
+            PinFixture.pin(
+                id: PinID("mine"), roomID: fixtureRoom.id, title: "장소", address: "주소",
+                createdBy: registrant, createdAt: fixtureNow
+            ),
+        ])
+        state.currentMemberID = viewer
+        return state
     }
 
     @Test("L1 — 취소하면 다이얼로그만 닫히고 목록도 방 장소 수도 그대로다")
@@ -533,16 +563,28 @@ struct RoomDetailReducerTests {
         store.finish()
     }
 
-    @Test("L2 — 삭제에 실패하면 목록이 그대로 남고 다이얼로그의 진행 상태가 풀린다")
+    @Test("L2 — 삭제에 실패하면 목록을 그대로 두고, 다이얼로그를 연 채 사유를 세워 다시 시도하게 한다")
     func confirmDelete_failureKeepsList() async {
         let store = makeStore(deletePin: StubDeletePin(error: .unknown), state: deletingState(1))
 
         await store.send(.confirmDelete) { $0.deletion?.isSubmitting = true }
-        await store.receive(.deleteFailed(.unknown)) { $0.deletion = nil }
+        await store.receive(.deleteFailed(.unknown)) {
+            $0.deletion?.isSubmitting = false
+            $0.deletion?.failed = true
+        }
 
         #expect(store.currentState.pins == fixturePins)
         #expect(store.currentState.locations == locations())
         #expect(store.currentState.room.locationCountText == "3개")
+
+        await store.send(.confirmDelete) {
+            $0.deletion?.isSubmitting = true
+            $0.deletion?.failed = false
+        }
+        await store.receive(.deleteFailed(.unknown)) {
+            $0.deletion?.isSubmitting = false
+            $0.deletion?.failed = true
+        }
         store.finish()
     }
 
