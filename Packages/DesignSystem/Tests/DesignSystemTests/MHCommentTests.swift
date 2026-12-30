@@ -44,6 +44,33 @@ final class MHCommentTests: XCTestCase {
     }
 
     @MainActor
+    func testCollapsedText() {
+        XCTAssertNil(MHComment.collapsedText(String(repeating: "가", count: 99), limit: 100))
+        XCTAssertEqual(
+            MHComment.collapsedText(String(repeating: "가", count: 100), limit: 100),
+            String(repeating: "가", count: 99) + "…"
+        )
+        XCTAssertNil(MHComment.collapsedText(String(repeating: "가", count: 200), limit: nil))
+        // 잘린 자리의 공백·줄바꿈 뒤에 말줄임표만 남지 않는다.
+        XCTAssertEqual(MHComment.collapsedText("가나 \n다라마", limit: 5), "가나…")
+    }
+
+    @MainActor
+    func testCollapseLimitShortensLongComment() {
+        MHFontRegistrar.registerIfNeeded()
+        func height(_ comment: String, limit: Int?) -> CGFloat {
+            let r = ImageRenderer(content:
+                MHComment(avatar: nil, name: "이름", comment: comment, collapseLimit: limit).frame(width: 335))
+            r.scale = 1
+            return r.uiImage?.size.height ?? 0
+        }
+        let long = String(repeating: "가", count: 200)
+        XCTAssertLessThan(height(long, limit: 100), height(long, limit: nil))
+        let short = String(repeating: "가", count: 99)
+        XCTAssertEqual(height(short, limit: 100), height(short, limit: nil), accuracy: 1.0)
+    }
+
+    @MainActor
     func testGalleryRenders() throws {
         MHFontRegistrar.registerIfNeeded()
         let renderer = ImageRenderer(content: Gallery())

@@ -23,6 +23,9 @@ struct PlaceDetailCommentSection: View {
     let onRequestDelete: (PinCommentID) -> Void
     let onSubmit: () -> Void
 
+    /// 이 글자 수부터 말줄임으로 접는다(SYS-021 Flow C).
+    private static let collapseLimit = 100
+
     private var trimmedDraft: String {
         draft.trimmingCharacters(in: .whitespacesAndNewlines)
     }
@@ -74,6 +77,7 @@ struct PlaceDetailCommentSection: View {
             comment: comment.body,
             // now 는 여기(View) 에서 만든다 — reduce/State 에 넣으면 순수성이 깨진다.
             dateText: ElapsedTimeText.text(since: comment.createdAt, now: Date()),
+            collapseLimit: Self.collapseLimit,
             menuItems: canDelete(comment) ? [MHMenuItem("댓글 삭제") { onRequestDelete(comment.id) }] : [],
             menuPresented: Binding(
                 get: { menuCommentID == comment.id },

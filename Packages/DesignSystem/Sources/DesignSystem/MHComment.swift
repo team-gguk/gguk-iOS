@@ -2,12 +2,13 @@ import SwiftUI
 
 /// 작성자(아바타 + 이름)와 코멘트 본문을 보여주는 표시형 컴포넌트. Figma `comment`(node 15852:88585).
 ///
-/// 상단에 32pt 아바타와 이름, 아래에 본문을 둔다. 본문은 **길이대로 다 보인다** — 잘리지 않는다.
+/// 상단에 32pt 아바타와 이름, 아래에 본문을 둔다. 본문은 길이대로 다 보이고,
+/// `collapseLimit` 을 주면 그 글자 수부터 말줄임으로 접었다가 누르면 펼친다.
 /// Figma 의 normal/half/full 상태는 본문 길이 차이일 뿐 한 컴포넌트다.
 ///
 /// > 시안(`comment` 4942:209197 `Component 21`)은 본문+날짜를 `max-h 140` 으로 묶어 놓았지만, 그 상한을
 /// > 그대로 구현하면 6줄 뒤가 **말줄임도 「더보기」도 없이 사라져** 사용자에게는 글이 누락된 것으로 보인다.
-/// > 입력은 200자까지 받으므로 길게 쓴 코멘트가 상당 부분 안 보인다. 상한을 걷어내기로 확정(2026-09-09).
+/// > 그래서 높이로 자르지 않는다(2026-09-09 확정). 접기는 말줄임표와 펼치기가 있는 `collapseLimit` 이 맡는다.
 ///
 /// > 본문 색은 Figma 가 raw `#000000` 을 쓰지만, 라이트에서 사실상 동일하고 다크 대응을 위해 `Label/Normal`
 /// > 토큰으로 매핑했다.
@@ -43,18 +44,21 @@ public struct MHComment: View {
     private let name: String
     private let comment: String
     private let dateText: String?
+    private let collapseLimit: Int?
     private let menuItems: [MHMenuItem]
     private let externalMenuPresented: Binding<Bool>?
     private let moreButtonLabel: String
     private let onAvatarTap: (() -> Void)?
 
     @State private var internalMenuPresented = false
+    @State private var isExpanded = false
 
     public init(
         avatar: Image?,
         name: String,
         comment: String,
         dateText: String? = nil,
+        collapseLimit: Int? = nil,
         menuItems: [MHMenuItem] = [],
         menuPresented: Binding<Bool>? = nil,
         moreButtonLabel: String = "더보기",
@@ -64,6 +68,7 @@ public struct MHComment: View {
         self.name = name
         self.comment = comment
         self.dateText = dateText
+        self.collapseLimit = collapseLimit
         self.menuItems = menuItems
         self.externalMenuPresented = menuPresented
         self.moreButtonLabel = moreButtonLabel
@@ -92,12 +97,15 @@ public struct MHComment: View {
             // 본문 + 작성 시각 — Figma `comment`(4942:209197)의 `Component 21`: 둘이 한 컨테이너에
             // gap 4 로 묶인다. 시안의 max-h 140 은 적용하지 않는다(위 주석 참조).
             VStack(spacing: Metric.dateGap) {
-                Text(comment)
-                    .lineLimit(nil)                        // Text→View + 줄 수 무제한(뒤 .mhTypography 가 행간 박스를 얻게)
-                    .mhTypography(.label1NormalRegular)
-                    .foregroundStyle(.mhLabelNormal)
-                    .fixedSize(horizontal: false, vertical: true)   // 줄 수만큼 높이를 다 쓴다
-                    .frame(maxWidth: .infinity, alignment: .topLeading)
+                if !isExpanded, let collapsed = Self.collapsedText(comment, limit: collapseLimit) {
+                    Button { isExpanded = true } label: {
+                        commentText(collapsed).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("두 번 탭하면 전체 글이 펼쳐져요")
+                } else {
+                    commentText(comment)
+                }
                 if let dateText {
                     // 시안: Caption 2/Regular(11pt) · Label/Alternative · 우측 정렬
                     Text(dateText)
@@ -112,6 +120,23 @@ public struct MHComment: View {
         .overlay(alignment: .topTrailing) { menuOverlay }  // 메뉴(스크림 위)
         // 메뉴가 열린 코멘트를 형제(아래 코멘트) 위로 올린다 — 아래 코멘트가 열린 메뉴를 가리지 않도록.
         .zIndex(menuPresented.wrappedValue ? 1 : 0)
+    }
+
+    private func commentText(_ text: String) -> some View {
+        Text(text)
+            .lineLimit(nil)                        // Text→View + 줄 수 무제한(뒤 .mhTypography 가 행간 박스를 얻게)
+            .mhTypography(.label1NormalRegular)
+            .foregroundStyle(.mhLabelNormal)
+            .multilineTextAlignment(.leading)      // 버튼 라벨 안에서는 기본이 가운데 정렬이다
+            .fixedSize(horizontal: false, vertical: true)   // 줄 수만큼 높이를 다 쓴다
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+    }
+
+    /// 접었을 때 보일 글. 접을 필요가 없으면 nil 이다. 말줄임표까지 합쳐 `limit` 자를 넘지 않는다.
+    static func collapsedText(_ comment: String, limit: Int?) -> String? {
+        guard let limit, limit > 0, comment.count >= limit else { return nil }
+        let head = String(comment.prefix(limit - 1))
+        return head.replacingOccurrences(of: "\\s+$", with: "", options: .regularExpression) + "…"
     }
 
     // 더보기(⋮) — 배경 없는 18pt 아이콘. Figma 가 `Label/Normal`(#171719)로 찍어 둔 자리라
@@ -192,6 +217,7 @@ public struct MHComment: View {
     return VStack(alignment: .leading, spacing: 24) {
         MHComment(avatar: nil, name: "이름", comment: short)
         MHComment(avatar: nil, name: "이름", comment: long)   // 잘리지 않고 끝까지 보인다
+        MHComment(avatar: nil, name: "이름", comment: long, collapseLimit: 100)   // 접혔다가 누르면 펼친다
     }
     .frame(width: 335)
     .padding()
