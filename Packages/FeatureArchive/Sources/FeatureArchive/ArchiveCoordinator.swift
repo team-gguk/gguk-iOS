@@ -147,7 +147,6 @@ public final class ArchiveCoordinator: Coordinator {
                 fetchPins: deps.fetchRoomPins,
                 promptSnooze: deps.roomCreationPromptSnooze,
                 currentLocation: deps.currentLocation,
-                entryPermissions: deps.entryPermissions,
                 signInGate: SignInGate(fetchProfile: deps.fetchProfile, signIn: deps.signIn)
             ),
             handle: { [weak self] in self?.handle($0) }
