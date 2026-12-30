@@ -85,6 +85,56 @@ struct PlaceMapClusteringTests {
         #expect(markers.allSatisfy { $0.style.kind == .pin(.red) })
     }
 
+    // MARK: - 여러 방에 저장된 장소
+
+    /// 같은 장소(`cafe`)를 방마다 저장한 핀. 저장 시각은 `savedAt` 초만큼 뒤다.
+    private func cafePin(_ id: String, room: String, savedAt seconds: Double) -> Pin {
+        Pin(
+            id: PinID(id),
+            roomID: room,
+            place: Place(id: PlaceID("cafe"), name: "카페", address: "주소", coordinate: origin),
+            createdAt: now.addingTimeInterval(seconds)
+        )
+    }
+
+    // 좌표가 같아 어느 줌에서도 갈리지 않는다 — 묶으면 그 장소를 지도에서 영영 못 연다.
+    @Test("여러 방에 저장된 장소는 어느 줌에서든 최초로 저장한 방의 핀 하나로 선다", arguments: [10, 15, 21] as [Float])
+    func samePlaceInManyRoomsIsOnePin(zoom: Float) {
+        let pins = [cafePin("later", room: "r2", savedAt: 60), cafePin("first", room: "r1", savedAt: 0)]
+
+        for ordered in [pins, pins.reversed()] {
+            let markers = clustered(ordered, zoom: zoom)
+
+            #expect(markers.map(\.id) == ["first"])
+            #expect(markers.first?.style.kind == .pin(.red))
+        }
+    }
+
+    @Test("보고 있는 방의 핀이 있으면 그 핀이 장소를 대표한다")
+    func selectedPinRepresentsPlace() {
+        let pins = [cafePin("first", room: "r1", savedAt: 0), cafePin("later", room: "r2", savedAt: 60)]
+
+        let markers = clustered(pins, zoom: 15, selectedPinID: "later")
+
+        #expect(markers.map(\.id) == ["later"])
+        #expect(markers.first?.style.kind == .pin(.blue))
+        #expect(markers.first?.style.isSelected == true)
+    }
+
+    @Test("묶음의 개수는 핀이 아니라 장소 수다")
+    func clusterCountsPlaces() {
+        let pins = [
+            cafePin("first", room: "r1", savedAt: 0),
+            cafePin("later", room: "r2", savedAt: 60),
+            pin("b", east(50)),
+        ]
+
+        let markers = clustered(pins, zoom: 10)
+
+        #expect(markers.count == 1)
+        #expect(markers.first?.style.kind == .cluster(count: 2, tint: PlaceMap.tint(for: .red)))
+    }
+
     // MARK: - 카운트 표기
 
     @Test("99까지는 실제 수를 쓴다")

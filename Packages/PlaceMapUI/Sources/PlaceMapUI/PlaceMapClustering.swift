@@ -36,7 +36,25 @@ public extension PlaceMap {
     /// 가 헛돌고 마커가 깜박인다. 같은 정수 줌 안에서는 같은 결과가 나오게 고정한다.
     static func quantized(zoom: Float) -> Float { zoom.rounded(.down) }
 
-    /// 핀을 클러스터·단독 마커로 나눠 그린다.
+    /// 여러 방에 저장된 같은 장소를 핀 하나로 줄인다.
+    ///
+    /// 좌표가 같은 핀은 아무리 확대해도 갈리지 않아, 그대로 묶으면 그 장소를 지도에서 열 수 없다.
+    /// 기획 [SYS-004] Flow C·D 도 이런 장소를 묶음이 아니라 **최초로 저장한 방**의 핀 하나로 두고,
+    /// 누르면 방을 고르게 하지 않고 곧장 상세를 연다. 보고 있는 핀이 있으면 그 핀이 대표다 —
+    /// 상세에서 방을 바꾸면 마커도 그 방의 것으로 바뀌어야 한다.
+    private static func onePinPerPlace(_ pins: [Pin], selectedPinID: String?) -> [Pin] {
+        // 저장 시각이 같으면 id 로 가른다 — 정렬 칩을 바꿔 순서가 달라져도 대표가 흔들리지 않게.
+        func precedes(_ lhs: Pin, _ rhs: Pin) -> Bool {
+            if lhs.id.value == selectedPinID { return true }
+            if rhs.id.value == selectedPinID { return false }
+            return (lhs.createdAt, lhs.id.value) < (rhs.createdAt, rhs.id.value)
+        }
+        let representatives = Dictionary(pins.map { ($0.place.id, $0) }) { precedes($0, $1) ? $0 : $1 }
+        return pins.filter { representatives[$0.place.id]?.id == $0.id }
+    }
+
+    /// 핀을 클러스터·단독 마커로 나눠 그린다. 묶음의 개수는 핀이 아니라 **장소** 수다
+    /// (``onePinPerPlace(_:selectedPinID:)``).
     ///
     /// - Parameters:
     ///   - zoom: 지금 카메라 줌. `nil` 이면 기본 카메라 줌으로 본다.
@@ -51,6 +69,7 @@ public extension PlaceMap {
         showsLabels: Bool
     ) -> [MapMarker] {
         let level = quantized(zoom: zoom ?? defaultCamera.zoom)
+        let pins = onePinPerPlace(pins, selectedPinID: selectedPinID)
         // 선택된 핀은 클러스터 판정에서 빼 둔 뒤 단독 마커로 되돌린다.
         let selected = pins.filter { $0.id.value == selectedPinID }
         let clusterable = pins.filter { $0.id.value != selectedPinID }
