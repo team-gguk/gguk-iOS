@@ -201,6 +201,8 @@ public func roomListReducer(
         switch action {
         case .load:
             let query = state.query
+            // 거리순을 고른 채 다시 불러올 수 있다 — 좌표를 빠뜨리면 서버가 400 으로 거절해 마커가 사라진다.
+            let origin = state.myCoordinate
             return .run { send in
                 do {
                     // 방 목록과 지도 마커를 **병렬로** 받는다(MVI 절제 규칙: 병렬은 async let → 1 action).
@@ -211,7 +213,7 @@ public func roomListReducer(
                         roomID: nil,   // 내가 속한 모든 방 — PRD [SYS-004] "내 모든 방의 장소 마커"
                         sort: query.sort,
                         category: query.category,
-                        origin: nil
+                        origin: origin
                     )
                     send(.loaded(try await rooms, pins: await pins ?? [], isPromptSnoozed: promptSnooze.isSnoozed))
                 } catch is CancellationError {

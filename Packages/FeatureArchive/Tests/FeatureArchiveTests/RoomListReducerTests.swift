@@ -58,6 +58,8 @@ private struct StubFetchPins: FetchRoomPinsUseCase {
         category: PlaceCategoryFilter,
         origin: Coordinate?
     ) async throws -> [Pin] {
+        // 서버처럼 기준점 없는 거리순은 거절한다(400).
+        if sort.requiresOrigin, origin == nil { throw DomainError.unknown }
         if let pins = resultsByCategory[category] { return pins }
         if let pins = resultsBySort[sort] { return pins }
         switch result {
@@ -360,6 +362,21 @@ struct RoomListReducerTests {
             $0.roomSort = .distance
         }
         await store.receive(.pinsLoaded(nearby, for: PinQuery(sort: .distance))) { $0.pins = nearby }
+        store.finish()
+    }
+
+    // 방 생성·탭 복귀로 다시 불러오는 길이다. 좌표가 빠지면 요청이 거절돼 지도의 마커가 모두 사라진다.
+    @Test("L2 — 거리순을 고른 채 다시 불러와도 좌표를 실어 마커를 받는다")
+    func load_keepsOriginForDistance() async {
+        var state = RoomListState(roomSort: .distance)
+        state.myCoordinate = Coordinate(latitude: 37.4966, longitude: 127.0530)
+        let store = makeStore(state: state)
+
+        await store.send(.load)
+        await store.receive(.loaded(fixtureRooms, pins: fixturePins, isPromptSnoozed: false)) {
+            $0.rooms = fixtureRooms
+            $0.pins = fixturePins
+        }
         store.finish()
     }
 
