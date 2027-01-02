@@ -349,3 +349,48 @@ private struct UncheckedBox<T>: @unchecked Sendable {
     let value: T
     init(_ value: T) { self.value = value }
 }
+
+// MARK: - 로그인이 필요한 방 (비회원의 예전 공동방)
+
+extension SaveLinkReducerTests {
+    private func makeGuestStore() -> TestStore<SaveLinkState, SaveLinkAction, SaveLinkNav> {
+        var state = SaveLinkState(link: SharedLinkPreview(url: URL(string: "https://example.com/place/1")!))
+        state.rooms = .loaded([
+            SavePostRoom(id: "1", name: "내 장소", placeCount: 3, thumbnail: .myRoom),
+            SavePostRoom(id: "2", name: "예전 공동방", placeCount: 5, requiresSignIn: true),
+        ])
+        return TestStore(state, reduce: saveLinkReducer(SaveLinkDependencies(
+            loadRooms: { [] }, save: { _, _ in }, holdCompletion: {}
+        )))
+    }
+
+    @Test("L1 — 로그인이 필요한 방은 체크하지 않고 앱으로 안내하고, 앱 열기를 누르면 앱을 연다")
+    func toggleRoom_requiringSignIn_opensApp() async {
+        let store = makeGuestStore()
+        await store.send(.toggleRoom("2")) { $0.isOpenAppPromptPresented = true }
+        #expect(store.currentState.checkedRoomIDs.isEmpty)
+        await store.send(.tapOpenApp) { $0.isOpenAppPromptPresented = false }
+        store.receiveNavigation(.openApp)
+        store.finish()
+    }
+
+    @Test("L1 — 취소하면 시트에 남고, 내 장소는 그대로 고를 수 있다")
+    func dismissOpenAppPrompt_keepsSheet() async {
+        let store = makeGuestStore()
+        await store.send(.toggleRoom("2")) { $0.isOpenAppPromptPresented = true }
+        await store.send(.dismissOpenAppPrompt) { $0.isOpenAppPromptPresented = false }
+        await store.send(.toggleRoom("1")) { $0.selectedRoomIDs = ["1"] }
+        store.finish()
+    }
+
+    @Test("L1 — 앱이 열리지 않으면 안내를 띄우고, 다시 방을 누르면 거둔다")
+    func openAppFailed_showsNotice() async {
+        let store = makeGuestStore()
+        await store.send(.openAppFailed) { $0.openAppFailed = true }
+        await store.send(.toggleRoom("1")) {
+            $0.openAppFailed = false
+            $0.selectedRoomIDs = ["1"]
+        }
+        store.finish()
+    }
+}

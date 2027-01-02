@@ -11,6 +11,7 @@ import ShareExtensionUI
 struct ShareExtensionDependencies {
     private let fetchRooms: FetchRoomsUseCase
     private let saveLink: SaveLinkToRoomsUseCase
+    private let fetchProfile: FetchProfileUseCase
 
     init() {
         let tokenStore = KeychainAuthTokenStore(accessGroup: SharedKeychain.accessGroup)
@@ -22,11 +23,21 @@ struct ShareExtensionDependencies {
         )
         self.fetchRooms = DefaultFetchRoomsUseCase(repository: RoomRepositoryImpl(client: client))
         self.saveLink = DefaultSaveLinkToRoomsUseCase(repository: SaveLinkRepositoryImpl(client: client))
+        self.fetchProfile = DefaultFetchProfileUseCase(
+            repository: ProfileRepositoryImpl(client: client),
+            cache: InMemoryLastKnownProfileRepository()
+        )
     }
 
     func makeSaveLinkDependencies() -> SaveLinkDependencies {
         SaveLinkDependencies(
-            loadRooms: { try await fetchRooms.execute().map(SavePostRoom.init(_:)) },
+            loadRooms: {
+                async let rooms = fetchRooms.execute()
+                // 프로필을 못 읽었으면 비회원으로 치지 않는다 — 회원에게 공동방이 잠긴 것처럼 보이게 된다.
+                async let profile = try? fetchProfile.execute()
+                let isGuest = await profile?.isGuest ?? false
+                return try await rooms.map { SavePostRoom($0, isGuest: isGuest) }
+            },
             save: { url, roomIDs in try await saveLink.execute(url: url, roomIDs: roomIDs) },
             // 완료 스낵바를 읽을 시간. 이만큼 지나면 익스텐션이 스스로 닫힌다.
             holdCompletion: { try? await Task.sleep(for: .seconds(1.2)) }
