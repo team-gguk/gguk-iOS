@@ -35,7 +35,7 @@ public enum RoomFormDeps: Sendable {
 
 /// 화면 위에 떠 있는 확인 다이얼로그. 없으면 `nil`.
 public enum RoomFormDialog: Equatable, Identifiable, Sendable {
-    /// CTA 를 눌렀을 때 — "공동방을 만드시겠어요?" (디자인 001-1-4)
+    /// CTA 를 눌렀을 때 — "공동방을 저장하시겠어요?" (디자인 001-1-4)
     case saveConfirm
     /// 뒤로가기를 눌렀을 때 — "만들기를 취소하시겠어요?" (디자인 001-1-4)
     case cancelConfirm

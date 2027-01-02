@@ -157,10 +157,10 @@ struct RoomFormContent: View {
         switch dialog {
         case .saveConfirm:
             MHDialog(
-                title: "공동방을 만드시겠어요?",
-                message: "공동방 편집에서 설정을 변경할 수 있어요.",
+                title: "공동방을 저장하시겠어요?",
+                message: "방 편집에서 설정을 변경할 수 있어요.",
                 cancel: MHAction("취소") { send(.dismissDialog) },
-                confirm: MHAction("만들기") { send(.confirmSubmit) }
+                confirm: MHAction("저장하기") { send(.confirmSubmit) }
             )
         case .cancelConfirm:
             MHDialog(
