@@ -55,39 +55,40 @@ struct RoomFormReducerTests {
         store.finish()
     }
 
-    // 이걸 막으면 한글을 치는 내내 에러 테두리가 깜빡인다 — 자모는 조합이 끝나기 전 잠깐 state 로 들어온다.
-    // 표시는 봐주되 확정은 막는다: 조합이 끝나면 버튼이 저절로 열린다.
-    @Test("L1 — roomNameChanged: 조합 중간 상태(자모)는 에러로 그리지 않되 확정은 막는다")
-    func roomNameChanged_allowsHangulJamoDuringCompositionButBlocksSubmit() async {
+    @Test("L1 — roomNameChanged: 앞뒤 공백을 뺀 2자부터 유효하다")
+    func roomNameChanged_requiresTwoCharacters() async {
         let store = TestStore(RoomFormState(), reduce: roomFormReducer(.create(create: StubCreateRoomUseCase())))
 
-        await store.send(.roomNameChanged("ㅁ")) { $0.roomName = "ㅁ" }
-        #expect(store.currentState.isNameValid)
+        await store.send(.roomNameChanged(" 민 ")) { $0.roomName = " 민 " }
+        #expect(!store.currentState.isNameValid)
         #expect(!store.currentState.isSubmitEnabled)
 
-        await store.send(.roomNameChanged("미ㄴ")) { $0.roomName = "미ㄴ" }
+        await store.send(.roomNameChanged("민호")) { $0.roomName = "민호" }
         #expect(store.currentState.isNameValid)
-        #expect(!store.currentState.isSubmitEnabled)
+        #expect(store.currentState.isSubmitEnabled)
 
-        // 조합이 끝나면 별도 조작 없이 열린다.
-        await store.send(.roomNameChanged("민")) { $0.roomName = "민" }
+        // 앞뒤 공백은 저장할 때 떼므로 글자 수에도 세지 않는다.
+        let padded = " 가나다라마바사아자차카타파하거 "
+        await store.send(.roomNameChanged(padded)) { $0.roomName = padded }
         #expect(store.currentState.isSubmitEnabled)
 
         store.finish()
     }
 
-    // 확정 조건은 reduce 도 지킨다 — 뷰의 .disabled 만 믿으면 뷰가 바뀌는 순간 자모가 서버로 나간다.
-    @Test("L2 — tapSubmit: 이름에 자모가 남아 있으면 저장이 나가지 않는다")
-    func tapSubmit_withTrailingJamo_doesNotSave() async {
-        let create = StubCreateRoomUseCase()
-        let store = TestStore(RoomFormState(), reduce: roomFormReducer(.create(create: create)))
+    @Test("L1 — roomNameChanged: 한글 자모만으로 된 이름도 쓸 수 있다")
+    func roomNameChanged_allowsJamo() async {
+        let store = TestStore(RoomFormState(), reduce: roomFormReducer(.create(create: StubCreateRoomUseCase())))
 
-        await store.send(.roomNameChanged("민호야 잘하ㅈ")) { $0.roomName = "민호야 잘하ㅈ" }
-        await store.send(.tapSubmit)
-
-        #expect(create.received == nil)
+        await store.send(.roomNameChanged("ㅋㅋ")) { $0.roomName = "ㅋㅋ" }
+        #expect(store.currentState.isNameValid)
+        #expect(store.currentState.isSubmitEnabled)
 
         store.finish()
+    }
+
+    @Test("L1 — 만들기는 빨강을 미리 고른 채 열린다")
+    func createMode_preselectsRed() {
+        #expect(RoomFormState().colorToSave == .red)
     }
 
     @Test("L1 — roomDescriptionChanged: 30자 경계 — 넘겨도 자르지 않고 담되 생성을 막는다")
@@ -141,15 +142,30 @@ struct RoomFormReducerTests {
         store.finish()
     }
 
-    @Test("L2 — tapBack(뒤로가기): 취소 확인 다이얼로그를 거쳐야 didCancel 이 나간다")
-    func tapBack_showsCancelDialogThenNotifiesDidCancel() async {
+    @Test("L2 — tapBack(뒤로가기): 작성한 내용이 없으면 묻지 않고 나간다")
+    func tapBack_withoutDraft_cancelsImmediately() async {
         let store = TestStore(RoomFormState(), reduce: roomFormReducer(.create(create: StubCreateRoomUseCase())))
 
-        await store.send(.tapBack) { $0.dialog = .cancelConfirm }
-        await store.send(.confirmCancel) { $0.dialog = nil }
+        await store.send(.tapBack)
         store.receiveNavigation(.didCancel)
 
         store.finish()
+    }
+
+    @Test("L2 — tapBack(뒤로가기): 이름·설명·색 중 하나라도 건드렸으면 확인을 거쳐야 나간다")
+    func tapBack_withDraft_showsCancelDialog() async {
+        for edit: RoomFormAction in [.roomNameChanged("민"), .roomDescriptionChanged("팀 회식"), .selectColor(3)] {
+            let store = TestStore(RoomFormState(), reduce: roomFormReducer(.create(create: StubCreateRoomUseCase())))
+            store.exhaustive = false
+
+            await store.send(edit)
+            await store.send(.tapBack)
+            #expect(store.currentState.dialog == .cancelConfirm)
+            await store.send(.confirmCancel)
+            store.receiveNavigation(.didCancel)
+
+            store.finish()
+        }
     }
 
     @Test("L2 — dismissDialog: 다이얼로그만 닫고 화면은 그대로다")
@@ -239,7 +255,7 @@ struct RoomFormReducerTests {
     }
 
     // 나가기는 편집에서도 묻는다(변경 유실 경고). 문구만 화면이 mode 로 갈아 끼운다.
-    @Test("L2 — 편집 모드 tapBack: 생성 모드와 똑같이 취소 확인 다이얼로그를 거친다")
+    @Test("L2 — 편집 모드 tapBack: 고친 것이 없어도 취소 확인 다이얼로그를 거친다")
     func editMode_tapBack_showsCancelDialog() async {
         let store = TestStore(
             RoomFormState(mode: .edit, roomName: "야호"),
