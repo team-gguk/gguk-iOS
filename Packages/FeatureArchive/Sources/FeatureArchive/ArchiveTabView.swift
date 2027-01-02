@@ -16,9 +16,12 @@ public struct ArchiveTabView: View {
                 .toolbar(.hidden, for: .navigationBar)
                 .navigationDestination(for: ArchiveRoute.self) { route in
                     switch route {
-                    case .createRoom:
+                    case .createRoom(let signIn):
                         // 저장 탭에서 진입 → 건너뛰기 없음(showsSkip: false)
-                        RoomFormView(makeStore: coordinator.makeRoomFormStore, showsSkip: false)
+                        RoomFormView(
+                            makeStore: { coordinator.makeRoomFormStore(signIn: signIn) },
+                            showsSkip: false
+                        )
                     case .editRoom:
                         editRoom
                     }

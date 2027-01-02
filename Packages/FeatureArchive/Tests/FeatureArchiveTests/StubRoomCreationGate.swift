@@ -2,19 +2,29 @@ import Domain
 import Foundation
 import RoomCreationUI
 
-/// 공동방 만들기 로그인 게이트 스텁 — 프로필 조회와 소셜 로그인을 한 객체가 흉내 낸다.
-final class StubSignInGate: FetchProfileUseCase, SocialSignInUseCase, @unchecked Sendable {
+/// 공동방 만들기 로그인 게이트 스텁 — 프로필 조회·소셜 로그인·로그인 시점을 한 객체가 흉내 낸다.
+final class StubRoomCreationGate: FetchProfileUseCase, SocialSignInUseCase, RoomCreationSignInTimingUseCase, @unchecked Sendable {
     var status: SignInStatus
     var result: SignInResult
+    var timing: RoomCreationSignInTiming
     private(set) var receivedProvider: SocialProvider?
     private(set) var signInCount = 0
+    private(set) var timingCount = 0
 
-    init(status: SignInStatus = .guest, result: SignInResult = .signedIn) {
+    init(status: SignInStatus = .guest, result: SignInResult = .signedIn, timing: RoomCreationSignInTiming = .beforeForm) {
         self.status = status
         self.result = result
+        self.timing = timing
     }
 
-    var gate: SignInGate { SignInGate(fetchProfile: self, signIn: self) }
+    var gate: RoomCreationGate {
+        RoomCreationGate(signInGate: SignInGate(fetchProfile: self, signIn: self), timing: self)
+    }
+
+    func execute() async -> RoomCreationSignInTiming {
+        timingCount += 1
+        return timing
+    }
 
     func execute() async throws -> Profile {
         let identities: [LinkedIdentity]

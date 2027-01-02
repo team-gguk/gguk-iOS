@@ -162,6 +162,7 @@ struct HomeReducerTests {
         homeGuide: HomeGuideUseCase = SpyHomeGuide(seen: true),   // 기본은 "이미 본" — 가이드 없는 흐름
         savePin: SavePinToRoomsUseCase = SpySavePin(),
         shareTargets: FetchShareTargetsUseCase = StubShareTargets(),
+        gate: StubRoomCreationGate = StubRoomCreationGate(status: .signedIn),
         state: HomeState = HomeState()
     ) -> TestStore<HomeState, HomeAction, HomeNav> {
         TestStore(
@@ -173,7 +174,8 @@ struct HomeReducerTests {
                 lastViewedRoom: lastViewedRoom,
                 homeGuide: homeGuide,
                 savePin: savePin,
-                fetchShareTargets: shareTargets
+                fetchShareTargets: shareTargets,
+                gate: gate.gate
             )
         )
     }
@@ -312,11 +314,38 @@ struct HomeReducerTests {
 
     // MARK: - Navigation
 
+    @Test("L2 — A안 비회원은 로그인한 뒤에 만들기 화면으로 간다")
+    func tapCreateRoom_guestBeforeForm_signsInFirst() async {
+        let store = makeStore(gate: StubRoomCreationGate(timing: .beforeForm))
+        await store.send(.tapCreateRoom) { $0.gate.isChecking = true }
+        await store.receive(.gate(.checked(.requestSignIn))) {
+            $0.gate.isChecking = false
+            $0.gate.isLoginSheetPresented = true
+        }
+        await store.send(.gate(.selectLoginProvider(.kakao))) { $0.gate.isSigningIn = true }
+        await store.receive(.gate(.signInFinished(.kakao, .signedIn))) {
+            $0.gate.isSigningIn = false
+            $0.gate.isLoginSheetPresented = false
+        }
+        store.receiveNavigation(.goToCreateRoom(signIn: .completed(.kakao)))
+        store.finish()
+    }
+
+    @Test("L2 — B안 비회원은 바로 만들기 화면으로 가고, 폼이 로그인을 요청하게 한다")
+    func tapCreateRoom_guestOnSubmit_navigatesRequiringSignIn() async {
+        let store = makeStore(gate: StubRoomCreationGate(timing: .onSubmit))
+        await store.send(.tapCreateRoom) { $0.gate.isChecking = true }
+        await store.receive(.gate(.checked(.openForm(signIn: .required)))) { $0.gate.isChecking = false }
+        store.receiveNavigation(.goToCreateRoom(signIn: .required))
+        store.finish()
+    }
+
     @Test("tapCreateRoom 은 goToCreateRoom 으로 navigate 한다")
     func tapCreateRoom_navigates() async {
         let store = makeStore()
-        await store.send(.tapCreateRoom)
-        store.receiveNavigation(.goToCreateRoom)
+        await store.send(.tapCreateRoom) { $0.gate.isChecking = true }
+        await store.receive(.gate(.checked(.openForm(signIn: .notNeeded)))) { $0.gate.isChecking = false }
+        store.receiveNavigation(.goToCreateRoom(signIn: .notNeeded))
         store.finish()
     }
 
@@ -985,8 +1014,12 @@ struct HomeReducerTests {
     @Test("L1 — tapCreateRoom 은 시트를 닫고 goToCreateRoom 으로 navigate 한다")
     func tapCreateRoom_dismissesAndNavigates() async {
         let store = makeStore(state: HomeState(rooms: fixtureRooms, isRoomListPresented: true))
-        await store.send(.tapCreateRoom) { $0.isRoomListPresented = false }
-        store.receiveNavigation(.goToCreateRoom)
+        await store.send(.tapCreateRoom) {
+            $0.isRoomListPresented = false
+            $0.gate.isChecking = true
+        }
+        await store.receive(.gate(.checked(.openForm(signIn: .notNeeded)))) { $0.gate.isChecking = false }
+        store.receiveNavigation(.goToCreateRoom(signIn: .notNeeded))
         store.finish()
     }
 

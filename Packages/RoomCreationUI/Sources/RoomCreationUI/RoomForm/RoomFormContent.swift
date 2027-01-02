@@ -76,7 +76,9 @@ struct RoomFormContent: View {
         // 그리드에 접근 자체가 안 되므로(이슈 #93) 스크롤·여백 탭 두 탈출로를 함께 건다.
         .mhFormKeyboardDismissal()
         .mhDialog(item: state.dialog) { confirmDialog($0) }
+        .roomCreationGateSheet(state.gate) { send(.gate($0)) }
         .overlay(alignment: .bottom) { saveErrorSnackbar }
+        .animation(.easeInOut(duration: 0.2), value: state.signInNotice)
     }
 
     // MARK: 하단 액션 영역
@@ -89,6 +91,10 @@ struct RoomFormContent: View {
             safeArea: true
         )
         .disabled(!state.isSubmitEnabled)
+        // 버튼 위 32pt — 액션 영역의 위 여백 20 에 12 를 더 띄운다. 화면 바닥에서 재면 기기마다 버튼과 겹친다.
+        .overlay(alignment: .top) {
+            signInSnackbar.alignmentGuide(.top) { $0[.bottom] + 12 }
+        }
     }
 
     // MARK: 저장 실패 안내
@@ -112,16 +118,47 @@ struct RoomFormContent: View {
         }
     }
 
+    // MARK: 로그인 완료 안내 (디자인 014-2 · 01-A6)
+    //
+    // 문구는 두 안이 같다 — 로그인 시점 말고 다른 차이가 생기면 실험 결과를 읽을 수 없다.
+
+    @ViewBuilder private var signInSnackbar: some View {
+        if let notice = state.signInNotice {
+            MHSnackbar(
+                title: "\(Self.accountName(notice.provider)) 계정으로 로그인되었어요",
+                description: "저장한 장소는 그대로 유지돼요"
+            )
+            .padding(.horizontal, 20)
+            .allowsHitTesting(false)
+            .transition(.opacity)
+            .accessibilityIdentifier("RoomForm.signInNotice")
+            .task {
+                // 로그인 시트가 완전히 내려간 뒤에 저장 확인이 떠야 한다 — 겹치면 표시가 무시된다.
+                do { try await Task.sleep(for: .seconds(2)) } catch { return }
+                send(.signInNoticeExpired)
+            }
+        }
+    }
+
+    private static func accountName(_ provider: SocialProvider) -> String {
+        switch provider {
+        case .kakao: "카카오"
+        case .apple: "Apple"
+        case .google: "Google"
+        }
+    }
+
     // MARK: 확인 다이얼로그
     //
-    // Figma `3798:167740`(저장) · `3798:167985`(만들기 나가기) · `3832:213756`(편집 나가기).
-    // 셋 다 타이틀 한 줄 + 버튼 두 개다 — 설명 문구는 없다.
+    // Figma `6512:91948`(만들기) · `3798:167985`(만들기 나가기) · `3832:213756`(편집 나가기).
+    // 나가기 둘은 타이틀 한 줄 + 버튼 두 개다 — 설명 문구는 없다.
 
     private func confirmDialog(_ dialog: RoomFormDialog) -> MHDialog {
         switch dialog {
         case .saveConfirm:
             MHDialog(
                 title: "공동방을 저장하시겠어요?",
+                message: "방 편집에서 설정을 변경할 수 있어요.",
                 cancel: MHAction("취소") { send(.dismissDialog) },
                 confirm: MHAction("저장하기") { send(.confirmSubmit) }
             )

@@ -34,6 +34,8 @@ struct AppDependencies: MemberDeps, HomeDeps, ArchiveDeps, NotificationDeps, Lau
     let postComment: PostPinCommentUseCase
     let deleteComment: DeletePinCommentUseCase
     let createRoom: CreateRoomUseCase
+    /// 비회원에게 공동방 로그인을 요청하는 시점(A/B안). 실험 도구가 붙기 전까지 모두 A안이다.
+    let roomCreationSignInTiming: RoomCreationSignInTimingUseCase
     /// 방 상세 케밥 → 방 편집(004-5). 서버가 방장만 허용한다.
     let updateRoom: UpdateRoomUseCase
     /// 방 상세 케밥 → 방 나가기(004-5)와 그 선행 절차인 방장 위임.
@@ -178,6 +180,7 @@ struct AppDependencies: MemberDeps, HomeDeps, ArchiveDeps, NotificationDeps, Lau
         // 방 생성·편집: 실 API. 같은 저장소를 둘이 나눠 쓴다.
         let roomEditing = RoomEditingRepositoryImpl(client: httpClient)
         self.createRoom = DefaultCreateRoomUseCase(repository: roomEditing)
+        self.roomCreationSignInTiming = DefaultRoomCreationSignInTimingUseCase()
         self.updateRoom = DefaultUpdateRoomUseCase(repository: roomEditing)
 
         // 방 나가기·방장 위임. 방을 고치는 것(위)과 방에 속하는 것(아래)은 다른 저장소다.

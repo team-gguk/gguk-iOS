@@ -12,11 +12,12 @@ let package = Package(
         .package(path: "../Domain"),
         .package(path: "../DesignSystem"),
         .package(path: "../MVI"),
+        .package(path: "../RoomCreationUI"),
     ],
     targets: [
         // FlowCoordination 에 의존하지 않는다 — 시트 위에 덮는 「공동방 만들기」 flow 는
         // 띄우는 Feature 가 소유하고, 시트는 그 화면을 클로저로 받는다(*UI 규칙).
-        .target(name: "RoomShareUI", dependencies: ["Domain", "DesignSystem", "MVI"]),
+        .target(name: "RoomShareUI", dependencies: ["Domain", "DesignSystem", "MVI", "RoomCreationUI"]),
         .testTarget(
             name: "RoomShareUITests",
             dependencies: ["RoomShareUI", "Domain", .product(name: "MVITestSupport", package: "MVI")]

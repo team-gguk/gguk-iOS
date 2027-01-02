@@ -1,5 +1,6 @@
 import DesignSystem
 import Domain
+import RoomCreationUI
 import SavePostUI
 import SwiftUI
 
@@ -60,6 +61,7 @@ struct HomeContentView: View {
         .sheet(isPresented: savePostBinding) {
             savePostSheet
         }
+        .roomCreationGateSheet(store.state.gate) { store.send(.gate($0)) }
     }
 
     /// 게시물 저장 시트의 딤. Figma `Material/Dimmer`(#171719 52%).
@@ -482,7 +484,8 @@ struct HomeMascotView: View {
                 lastViewedRoom: PreviewLastViewedRoom(),
                 homeGuide: PreviewHomeGuide(),
                 savePin: PreviewSavePin(),
-                fetchShareTargets: PreviewShareTargets()
+                fetchShareTargets: PreviewShareTargets(),
+                gate: previewGate
             )
         )
     )
@@ -499,7 +502,8 @@ struct HomeMascotView: View {
                 lastViewedRoom: PreviewLastViewedRoom(),
                 homeGuide: PreviewHomeGuide(),
                 savePin: PreviewSavePin(),
-                fetchShareTargets: PreviewShareTargets()
+                fetchShareTargets: PreviewShareTargets(),
+                gate: previewGate
             )
         )
     )
@@ -512,6 +516,17 @@ private struct PreviewFetchRooms: FetchRoomsUseCase {
 
 private struct PreviewShareTargets: FetchShareTargetsUseCase {
     func execute(placeID: PlaceID) async throws -> [ShareTarget] { [] }
+}
+
+private let previewGate = RoomCreationGate(
+    signInGate: SignInGate(fetchProfile: PreviewAccount(), signIn: PreviewAccount()),
+    timing: DefaultRoomCreationSignInTimingUseCase()
+)
+
+/// 프리뷰 전용 — 프리뷰에서는 만들기를 누르지 않아 호출되지 않는다.
+private struct PreviewAccount: FetchProfileUseCase, SocialSignInUseCase {
+    func execute() async throws -> Profile { throw CancellationError() }
+    func execute(provider: SocialProvider) async throws -> SocialSignInOutcome { throw CancellationError() }
 }
 
 /// 프리뷰 전용 — 마지막으로 본 방 기록 없음(항상 최초 실행처럼 첫 방부터).

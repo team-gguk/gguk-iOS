@@ -23,14 +23,17 @@ final class HomeShareCreateRoomCoordinator: Coordinator, Identifiable {
     let finish = FlowFinish<RoomShareCreateRoomResult>()
 
     private let deps: RoomShareCreateRoomDeps
+    /// 폼이 로그인을 어떻게 다룰지.
+    private let signIn: RoomFormSignIn
 
-    init(deps: RoomShareCreateRoomDeps) {
+    init(deps: RoomShareCreateRoomDeps, signIn: RoomFormSignIn) {
         self.deps = deps
+        self.signIn = signIn
     }
 
     func makeRoomFormStore() -> RoomFormStore {
         RoomCreationUI.makeRoomFormStore(
-            .create(create: deps.createRoom),
+            .create(create: deps.createRoom, signIn: signIn, gate: RoomCreationGate(deps: deps)),
             handle: { [weak self] in self?.handle($0) }
         )
     }

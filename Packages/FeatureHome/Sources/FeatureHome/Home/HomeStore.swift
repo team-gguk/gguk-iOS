@@ -1,11 +1,14 @@
 import Domain
 import MVI
+import RoomCreationUI
 
 /// 홈 진입 화면 상태.
 public struct HomeState: Equatable {
     public var rooms: [Room]
     public var isLoading: Bool
     public var errorMessage: String?
+    /// 공동방 만들기 로그인 게이트.
+    public var gate = RoomCreationGateState()
     /// 현재 조회 기준(필터 칩). 덱을 다 넘기면 이 방의 **미확인 정렬**로 자동 전환된다.
     public var selectedFilter: PinFilter
     /// **현재 방**의 기준별 덱(캐시). 칩을 오가도 재조회 없이 이어 본다 — 칩으로 건너뛴 덱도
@@ -247,7 +250,10 @@ public enum HomeAction: Equatable {
     case probeLoaded(pins: [PinCard], roomIndex: Int, filter: PinFilter)
     /// 덱 조회 실패 — 가려던 자리를 버리고 조회 직전 자리로 되돌린다.
     case deckLoadFailed(roomID: String, filter: PinFilter, revertTo: DeckPosition)
+    /// 방 리스트 시트·빈 상태 CTA 가 공유하는 진입 액션. 회원 확인(게이트)을 먼저 거친다.
     case tapCreateRoom
+    /// 공동방 만들기 로그인 게이트의 진행.
+    case gate(RoomCreationGateAction)
     case swipeForward
     case swipeBackward
     case tapCard(PinID)
@@ -293,7 +299,7 @@ public enum HomeAction: Equatable {
 }
 
 public enum HomeNav: Equatable, Sendable {
-    case goToCreateRoom
+    case goToCreateRoom(signIn: RoomFormSignIn)
     /// 카드 탭 → 그 장소의 상세 화면 (Figma 002-1-1).
     ///
     /// 식별자가 아니라 핀을 통째로 싣는다. 상세가 그리는 사진·저장자·라벨이 전부 이 값 안에 있어,
@@ -480,6 +486,17 @@ private func fetchProbe(
     }
 }
 
+/// 공동방 만들기 로그인 게이트를 진행하고, 지나면 만들기 화면으로 넘어간다.
+private func advanceGate(
+    _ state: inout HomeState,
+    _ action: RoomCreationGateAction,
+    _ gate: RoomCreationGate
+) -> Effect<HomeAction, HomeNav> {
+    gate.reduce(&state, at: \.gate, action, embed: { .gate($0) }) { _, signIn in
+        .navigate(.goToCreateRoom(signIn: signIn))
+    }
+}
+
 /// 더 갈 곳이 없다 — 커서를 걷고 화면을 확정한다(완료 또는 빈 상태).
 private func finishProbe(_ state: inout HomeState) -> Effect<HomeAction, HomeNav> {
     state.probe = nil
@@ -495,7 +512,8 @@ public func homeReducer(
     lastViewedRoom: LastViewedRoomUseCase,
     homeGuide: HomeGuideUseCase,
     savePin: SavePinToRoomsUseCase,
-    fetchShareTargets: FetchShareTargetsUseCase
+    fetchShareTargets: FetchShareTargetsUseCase,
+    gate: RoomCreationGate
 ) -> (inout HomeState, HomeAction) -> Effect<HomeAction, HomeNav> {
     { state, action in
         switch action {
@@ -634,7 +652,9 @@ public func homeReducer(
 
         case .tapCreateRoom:
             state.isRoomListPresented = false
-            return .navigate(.goToCreateRoom)
+            return advanceGate(&state, .check, gate)
+        case .gate(let action):
+            return advanceGate(&state, action, gate)
 
         case .initialDeckLoaded(let pins, let roomID):
             state.currentRoomIndex = state.rooms.firstIndex { $0.id == roomID } ?? 0
