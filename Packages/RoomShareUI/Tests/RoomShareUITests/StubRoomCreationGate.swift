@@ -18,7 +18,11 @@ final class StubRoomCreationGate: FetchProfileUseCase, SocialSignInUseCase, Room
     }
 
     var gate: RoomCreationGate {
-        RoomCreationGate(signInGate: SignInGate(fetchProfile: self, signIn: self), timing: self)
+        RoomCreationGate(
+            signInGate: SignInGate(fetchProfile: self, signIn: self),
+            timing: self,
+            lastKnownProfile: StubLastKnownProfile(isGuest: { self.status == .guest })
+        )
     }
 
     func execute() async -> RoomCreationSignInTiming {
@@ -40,9 +44,23 @@ final class StubRoomCreationGate: FetchProfileUseCase, SocialSignInUseCase, Room
         receivedProvider = provider
         signInCount += 1
         switch result {
-        case .signedIn: return .newMember
+        case .signedIn:
+            status = .signedIn   // 로그인하면 앱이 기억하는 프로필도 회원이 된다
+            return .newMember
         case .cancelled: throw DomainError.signInCancelled
         case .failed: throw DomainError.providerUnavailable
         }
     }
+}
+
+/// 앱이 마지막으로 읽어 둔 프로필. 공동방 잠금 여부가 이 값에서 나온다.
+struct StubLastKnownProfile: LastKnownProfileUseCase {
+    var isGuest: @Sendable () -> Bool = { false }
+
+    func execute() -> Profile? {
+        let identities = isGuest() ? [] : [LinkedIdentity(provider: .kakao, linkedAt: Date(timeIntervalSince1970: 0))]
+        return Profile(id: "user-1", nickname: "민호", avatarColor: nil, createdAt: nil, identities: identities)
+    }
+
+    func clear() {}
 }

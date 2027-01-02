@@ -9,13 +9,16 @@ extension SavePostRoom {
     /// (공유 UI 레이어의 금지 의존) 코드를 함께 쓰지 못한다. 대신 갈리면 안 되는 두 규칙 —
     /// 개인방 이름(``Room/personalDisplayName``)과 색 매핑(``RoomColorPalette``) — 은 양쪽이
     /// 같은 것을 부르므로 한쪽만 바뀔 수 없다.
-    init(_ room: Room) {
+    ///
+    /// `isGuest` 는 익스텐션에만 있다 — 홈은 자기 상태로 잠긴 방을 가른다.
+    init(_ room: Room, isGuest: Bool) {
         self.init(
             id: room.id,
             name: room.type == .personal ? Room.personalDisplayName : room.name,
             memo: room.description,
             placeCount: room.pinCount,
-            thumbnail: room.color.flatMap(RoomColorPalette.thumbnail(for:)).map { .color($0) } ?? .myRoom
+            thumbnail: room.color.flatMap(RoomColorPalette.thumbnail(for:)).map { .color($0) } ?? .myRoom,
+            requiresSignIn: isGuest && room.type == .shared
         )
     }
 }

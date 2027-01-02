@@ -70,6 +70,11 @@ final class AppCoordinator {
     private var noticeDismissTask: Task<Void, Never>?
     private var acceptTask: Task<Void, Never>?
     private(set) var inviteJoinGate: InviteJoinGateStore?
+    /// 시트가 닫히는 동안 문구가 바뀌지 않도록 게이트가 사라져도 남겨 두고, 다음에 띄울 때 갈아 끼운다.
+    private(set) var joinGatePurpose: InviteJoinGatePurpose = .joinInvite
+
+    /// 메인에 들어서면 로그인을 요청한다 — 공유 익스텐션이 앱을 새로 켠 경우다.
+    private var hasPendingSignIn = false
 
     /// 지금 확인 중인 초대 코드. 같은 링크가 두 번 도착하는 것을 막는다 — 아래 `resolveInvite` 참조.
     private var resolvingCode: String?
@@ -182,6 +187,7 @@ final class AppCoordinator {
     /// `MainTabView` 가 아니라 `.main` 분기 자체에 걸린다 — 아니면 보관분을 꺼낼 사람이 없다.
     func mainDidAppear() {
         pushTokenSync.kick()
+        if hasPendingSignIn { requestSignIn() }
         guard let destination = pendingPush else { return }
         pendingPush = nil
         resolve(destination)
@@ -244,6 +250,8 @@ final class AppCoordinator {
     /// (`OnboardingCoordinator` 타입 주석). 인스턴스는 화면(`OnboardingHost`)이 소유하고,
     /// `.main` 으로 넘어가면 그 화면과 함께 버려진다.
     func makeOnboarding() -> OnboardingCoordinator {
+        // 온보딩이 곧 로그인 화면이다 — 마친 뒤 메인에서 또 묻지 않는다.
+        hasPendingSignIn = false
         // 보관분을 **꺼내지 않고 본다** — 방 id 를 합류할 때까지 들고 있어야 한다.
         let child = OnboardingCoordinator(deps: deps, inviteCode: pendingInvite?.code)
         child.finish.bind { [weak self] result in
@@ -277,6 +285,21 @@ final class AppCoordinator {
         }
         switch deeplink {
         case .invite(let code): resolveInvite(code)
+        case .signIn: requestSignIn()
+        }
+    }
+
+    /// 비회원이면 로그인 시트를 띄운다. 이미 회원이면 아무것도 띄우지 않는다.
+    private func requestSignIn() {
+        guard launch.state.phase == .main else {
+            hasPendingSignIn = true
+            return
+        }
+        hasPendingSignIn = false
+        guard inviteJoinGate == nil else { return }   // 초대가 이미 로그인을 묻고 있다
+        presentLoginGate(for: .useExistingSharedRoom) { [weak self] nav in
+            self?.inviteJoinGate = nil
+            if nav == .unavailable { self?.showInviteNotice(.connectionLost) }
         }
     }
 
@@ -342,11 +365,19 @@ final class AppCoordinator {
     }
 
     private func presentJoinGate(for invite: PendingInvite) {
+        presentLoginGate(for: .joinInvite) { [weak self] in self?.handleJoinGate($0, invite: invite) }
+    }
+
+    private func presentLoginGate(
+        for purpose: InviteJoinGatePurpose,
+        handle: @escaping @MainActor (InviteJoinGateNav) -> Void
+    ) {
         let store = InviteJoinGateStore(
             InviteJoinGateState(),
             reduce: inviteJoinGateReducer(gate: SignInGate(fetchProfile: deps.fetchProfile, signIn: deps.signIn)),
-            handle: { [weak self] in self?.handleJoinGate($0, invite: invite) }
+            handle: handle
         )
+        joinGatePurpose = purpose
         inviteJoinGate = store
         store.send(.start)
     }

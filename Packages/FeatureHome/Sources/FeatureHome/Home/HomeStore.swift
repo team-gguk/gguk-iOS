@@ -7,8 +7,10 @@ public struct HomeState: Equatable {
     public var rooms: [Room]
     public var isLoading: Bool
     public var errorMessage: String?
-    /// 공동방 만들기 로그인 게이트.
+    /// 공동방 로그인 게이트(만들기·예전 공동방 열기).
     public var gate = RoomCreationGateState()
+    /// 로그인하고 열기로 한 방. 방 목록을 다시 받은 뒤 마지막으로 본 방 대신 여기서 시작한다.
+    var pendingRoomID: String?
     /// 현재 조회 기준(필터 칩). 덱을 다 넘기면 이 방의 **미확인 정렬**로 자동 전환된다.
     public var selectedFilter: PinFilter
     /// **현재 방**의 기준별 덱(캐시). 칩을 오가도 재조회 없이 이어 본다 — 칩으로 건너뛴 덱도
@@ -125,6 +127,9 @@ public struct HomeState: Equatable {
     public var showsRoomIdentity: Bool {
         decks.values.contains { !$0.isEmpty } || rooms.contains { $0.type == .shared }
     }
+
+    /// 비회원이라 내용을 볼 수 없는 방인가 — 예전에 참여한 공동방은 목록에만 보인다(위키 SYS-016).
+    func isLocked(_ room: Room) -> Bool { room.type == .shared && gate.isSharedRoomLocked }
 
     /// 현재 방 — 방 우선 순회의 커서가 가리키는 방(뱃지·마스코트·방 리스트 선택 표시의 기준).
     /// 카드에서 파생하지 않고 커서를 진실로 삼는다: 한 덱은 한 방의 것이고, 덱을 다 넘겨 인덱스가
@@ -441,8 +446,10 @@ private func nextProbeTarget(after probe: DeckProbe, in state: HomeState) -> Dec
     guard probe.crossesRooms else { return nil }
     // **저장 장소가 0개인 방은 조회 없이 건너뛴다**(FR-013). 방 목록이 `pinCount` 를 이미 실어 주므로
     // 빈 방마다 왕복하며 서 있을 이유가 없다 — 순회가 느리게 체감되던 가장 큰 원인이었다.
+    // 잠긴 공동방도 건너뛴다. 조회하면 서버가 거절해 보던 덱의 마지막 카드로 계속 되돌아온다.
     var nextRoom = probe.roomIndex + 1
-    while state.rooms.indices.contains(nextRoom), state.rooms[nextRoom].pinCount == 0 {
+    while state.rooms.indices.contains(nextRoom),
+          state.rooms[nextRoom].pinCount == 0 || state.isLocked(state.rooms[nextRoom]) {
         nextRoom += 1
     }
     guard state.rooms.indices.contains(nextRoom) else { return nil }
@@ -486,14 +493,41 @@ private func fetchProbe(
     }
 }
 
-/// 공동방 만들기 로그인 게이트를 진행하고, 지나면 만들기 화면으로 넘어간다.
+/// 공동방 로그인 게이트를 진행하고, 지나면 만들기 화면이나 누른 방으로 넘어간다.
 private func advanceGate(
     _ state: inout HomeState,
     _ action: RoomCreationGateAction,
-    _ gate: RoomCreationGate
+    _ gate: RoomCreationGate,
+    _ fetchShareTargets: FetchShareTargetsUseCase
 ) -> Effect<HomeAction, HomeNav> {
-    gate.reduce(&state, at: \.gate, action, embed: { .gate($0) }) { _, signIn in
+    gate.reduce(&state, at: \.gate, action, embed: { .gate($0) }, onSharedRoomUnlocked: { state, roomID in
+        // 게시물 저장 시트에서 눌렀다 — 그 방을 고르고, 비회원일 때 받지 못한 "이미 담긴 방" 을 다시 받는다.
+        if let sheet = state.savePost {
+            state.savePost?.selectedRoomIDs.insert(roomID)
+            guard let card = state.pins.first(where: { $0.id == sheet.pinID }) else { return .none }
+            return loadSavePostTargets(card, fetchShareTargets)
+        }
+        // 로그인하면 비회원 기록이 계정으로 옮겨진다 — 방 목록부터 다시 받아 그 방에서 시작한다.
+        state.pendingRoomID = roomID
+        return .run { send in send(.load) }
+    }) { _, signIn in
         .navigate(.goToCreateRoom(signIn: signIn))
+    }
+}
+
+/// 이 장소가 이미 담긴 방을 받아 게시물 저장 시트에 표시한다.
+///
+/// 실패·취소는 삼킨다: 표시가 없을 뿐 저장은 되고, 그 상태로 이미 담긴 방을 고르면
+/// 서버가 409 로 거절해 `savePostFailed` 로 돌아온다.
+private func loadSavePostTargets(
+    _ card: PinCard,
+    _ fetchShareTargets: FetchShareTargetsUseCase
+) -> Effect<HomeAction, HomeNav> {
+    let pinID = card.id
+    let placeID = card.pin.place.id
+    return .run { send in
+        guard let targets = try? await fetchShareTargets.execute(placeID: placeID) else { return }
+        send(.savePostTargetsLoaded(pinID: pinID, alreadySavedRoomIDs: targets.alreadySavedRoomIDs))
     }
 }
 
@@ -520,7 +554,9 @@ public func homeReducer(
         case .load:
             state.isLoading = true
             state.errorMessage = nil
+            let wasLocked = state.gate.isSharedRoomLocked
             return .run { send in
+                if let change = gate.sharedRoomLockChange(from: wasLocked) { send(.gate(change)) }
                 do {
                     let rooms = try await fetchRooms.execute()
                     send(.loaded(rooms))
@@ -543,11 +579,17 @@ public func homeReducer(
             state.rooms = ordered
             // isLoading 은 여기서 끄지 않는다 — 첫 덱까지 도착해야 표시할 카드 유무가 정해지므로
             // initialDeckLoaded 에서 끈다. (여기서 끄면 카드 도착 전 빈 상태+CTA 가 한 프레임 깜빡인다)
+            let pendingRoomID = state.pendingRoomID
+            // 잠긴 공동방에서 시작하면 서버가 덱을 거절해 홈이 통째로 비므로 후보에서 뺀다.
+            let candidates = ordered.filter { !state.isLocked($0) }
             return .run { send in
                 do {
                     // 정책 3: 재실행 시 마지막으로 보던 방부터 이어 본다. 그 방이 사라졌으면 첫 방.
-                    let startRoomID = await lastViewedRoom.load()
-                    let room = ordered.first { $0.id == startRoomID } ?? ordered.first
+                    // 로그인하고 열기로 한 방이 있으면 그 방이 먼저다.
+                    let lastRoomID = await lastViewedRoom.load()
+                    let room = candidates.first { $0.id == pendingRoomID }
+                        ?? candidates.first { $0.id == lastRoomID }
+                        ?? candidates.first
                     guard let room else {
                         send(.initialDeckLoaded(pins: [], roomID: ""))
                         return
@@ -570,6 +612,7 @@ public func homeReducer(
             //   현재 화면(로딩/빈상태/덱 분기)은 이 값을 읽지 않아 실패 시 빈 화면이 된다. 에러 표시 정책(재시도 등)
             //   확정 시 사용자향 메시지로 교체하고 contentBody 에 실패 분기를 추가한다.
             state.errorMessage = "\(error)"
+            state.pendingRoomID = nil   // 남기면 한참 뒤의 조회가 보던 방 대신 이 방을 연다
             return .none
 
         case .selectFilter(let filter):
@@ -652,9 +695,9 @@ public func homeReducer(
 
         case .tapCreateRoom:
             state.isRoomListPresented = false
-            return advanceGate(&state, .check, gate)
+            return advanceGate(&state, .check, gate, fetchShareTargets)
         case .gate(let action):
-            return advanceGate(&state, action, gate)
+            return advanceGate(&state, action, gate, fetchShareTargets)
 
         case .initialDeckLoaded(let pins, let roomID):
             state.currentRoomIndex = state.rooms.firstIndex { $0.id == roomID } ?? 0
@@ -665,9 +708,16 @@ public func homeReducer(
             state.pins = pins
             state.currentCardIndex = 0
             state.isLoading = false   // 첫 덱까지 도착 → 이제 카드 유무가 확정돼 로딩 종료
+            // 로그인하고 연 방은 시트에서 고른 방이다 — 방 변경 안내를 띄우고 마지막으로 본 방으로 남긴다.
+            let openedRequestedRoom = state.pendingRoomID == roomID
+            state.pendingRoomID = nil
+            if openedRequestedRoom { state.changedRoomToastID = roomID }
             // 진입 정렬(꾹 Pick)이 비면 그 방 안에서 데이터가 있는 정렬을 찾는다 — 방은 넘기지 않는다.
             // 앱을 켠 직후 사용자가 고르지도 않은 방에 가 있으면 어디로 왔는지 알 수 없다.
-            guard pins.isEmpty else { return .none }
+            guard pins.isEmpty else {
+                guard openedRequestedRoom else { return .none }
+                return .run { _ in await lastViewedRoom.save(roomID: roomID) }
+            }
             let revert = DeckPosition(state)
             let start = DeckProbe(
                 roomIndex: state.currentRoomIndex, filter: .recommended,
@@ -752,6 +802,10 @@ public func homeReducer(
             // 정책(EC-014): 지금 보고 있는 방을 다시 고르면 시트만 닫고 덱을 다시 구성하지 않는다 —
             // 재구성하면 넘겨 둔 진행 상태가 통째로 날아간다.
             guard index != state.currentRoomIndex else { return .none }
+            // 비회원이 예전 공동방을 눌렀다 — 방을 바꾸지 않고 로그인을 요청한다(위키 SYS-020 Flow C).
+            guard !state.isLocked(state.rooms[index]) else {
+                return advanceGate(&state, .checkSharedRoom(roomID), gate, fetchShareTargets)
+            }
             let revert = DeckPosition(state)   // 조회가 실패하면 옛 방으로 되돌린다
             // 방을 바꾼 것은 **사용자의 조작**이라 즉시 화면에 반영한다(뱃지·툴팁).
             // 그 방 안에서 어느 정렬을 열지는 커서가 찾아 한 번에 커밋한다 — 칩이 훑는 과정은 보이지 않는다.
@@ -783,14 +837,8 @@ public func homeReducer(
             // 정책(FR-005): 메뉴를 닫고 「게시물 저장 시트」를 연다. 덱의 진행 상태는 건드리지 않는다(TS-011).
             guard let card = state.pins.first(where: { $0.id == pinID }) else { return .none }
             state.savePost = SavePostState(pinID: pinID)
-            let placeID = card.pin.place.id
             // 방 목록은 이미 들고 있어 시트가 즉시 뜬다 — 이 조회는 그 위에 "이미 담긴 방" 표시만 얹는다.
-            // 실패·취소는 삼킨다: 표시가 없을 뿐 저장은 되고, 그 상태로 이미 담긴 방을 고르면
-            // 서버가 409 로 거절해 `savePostFailed` 로 돌아온다.
-            return .run { send in
-                guard let targets = try? await fetchShareTargets.execute(placeID: placeID) else { return }
-                send(.savePostTargetsLoaded(pinID: pinID, alreadySavedRoomIDs: targets.alreadySavedRoomIDs))
-            }
+            return loadSavePostTargets(card, fetchShareTargets)
 
         case .savePostTargetsLoaded(let pinID, let alreadySaved):
             // 지나간 시트의 응답은 버린다 — 닫고 다른 카드로 다시 열었을 수 있다.
@@ -806,6 +854,7 @@ public func homeReducer(
             // 저장 중 스와이프로 닫아도 막지 않는다 — 시스템 시트는 이미 닫힌 뒤라 상태만 되살리면
             // 시트가 도로 튀어 올라온다. 진행 중인 저장은 그대로 끝나 완료 토스트로 이어진다.
             state.savePost = nil
+            state.gate.discardSharedRoomCheck()
             return .none
 
         case .toggleSavePostRoom(let roomID):
@@ -813,6 +862,10 @@ public func homeReducer(
             guard var sheet = state.savePost, !sheet.isSaving else { return .none }
             // 이미 담긴 방은 끌 수 없다 — 뷰가 체크박스를 비활성으로 그리지만, 뷰를 고치면 뚫린다.
             guard !sheet.alreadySavedRoomIDs.contains(roomID) else { return .none }
+            // 비회원은 예전 공동방에 저장할 수 없다 — 고르려면 로그인한다(위키 SYS-016 Flow B).
+            if let room = state.rooms.first(where: { $0.id == roomID }), state.isLocked(room) {
+                return advanceGate(&state, .checkSharedRoom(roomID), gate, fetchShareTargets)
+            }
             if sheet.selectedRoomIDs.contains(roomID) {
                 sheet.selectedRoomIDs.remove(roomID)
             } else {
@@ -841,6 +894,7 @@ public func homeReducer(
         case .savePostFinished:
             // 시트를 먼저 닫고 그 자리에 토스트만 남긴다(Figma 013-2).
             state.savePost = nil
+            state.gate.discardSharedRoomCheck()
             state.savedToastKind = .saved
             state.savedToastID = (state.savedToastID ?? 0) + 1
             return .none

@@ -289,3 +289,50 @@ struct RoomShareReducerTests {
         store.finish()
     }
 }
+
+// MARK: - 예전 공동방 (위키 SYS-016 Flow B — 새 장소를 저장하려면 로그인한다)
+
+extension RoomShareReducerTests {
+    @Test("L2 — 비회원이 예전 공동방을 누르면 체크하지 않고 로그인한다. 로그인하면 고른 채로 목록을 다시 받는다")
+    func toggleRoom_guestSharedRoom_selectsAfterSignIn() async {
+        let gate = StubRoomCreationGate(status: .guest, result: .signedIn)
+        var state = loadedState(alreadySaved: [])
+        state.gate.isSharedRoomLocked = true
+        let store = makeStore(targets: StubShareTargets(targets: targets), gate: gate, state: state)
+
+        await store.send(.toggleRoom("room-1")) {
+            $0.gate.isChecking = true
+            $0.gate.requestedRoomID = "room-1"
+        }
+        await store.receive(.gate(.sharedRoomChecked("room-1", .guest))) {
+            $0.gate.isChecking = false
+            $0.gate.isLoginSheetPresented = true
+        }
+        #expect(store.currentState.checkedRoomIDs.isEmpty)
+        await store.send(.gate(.selectLoginProvider(.apple))) { $0.gate.isSigningIn = true }
+        await store.receive(.gate(.signInFinished(.apple, .signedIn))) {
+            $0.gate.isSigningIn = false
+            $0.gate.isLoginSheetPresented = false
+            $0.gate.isSharedRoomLocked = false
+            $0.selection.toggle("room-1")
+            $0.isLoading = true
+        }
+        await store.receive(.loaded(targets)) {
+            $0.isLoading = false
+            $0.alreadySavedRoomIDs = ["room-0"]
+        }
+        #expect(store.currentState.canSubmit)
+        store.finish()
+    }
+
+    @Test("L1 — 다시 받은 목록에서 이미 저장된 방으로 밝혀지면 선택에서 뺀다")
+    func loaded_removesAlreadySavedFromSelection() async {
+        let store = makeStore(state: loadedState(alreadySaved: [], selected: ["room-0"]))
+        await store.send(.loaded(targets)) {
+            $0.alreadySavedRoomIDs = ["room-0"]
+            $0.selection.toggle("room-0")
+        }
+        #expect(store.currentState.canSubmit == false)
+        store.finish()
+    }
+}

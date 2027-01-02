@@ -17,6 +17,15 @@ struct DeeplinkBuilderTests {
         #expect(builder.appURL(for: .invite(code: "AB12"))?.absoluteString == "gguk://r/AB12")
     }
 
+    @Test("로그인 요청 링크를 만들고 같은 목적지로 다시 읽는다")
+    func roundTripsSignIn() throws {
+        let url = try #require(builder.appURL(for: .signIn))
+
+        #expect(url.absoluteString == "gguk://login")
+        #expect(parser.parse(url) == .signIn)
+        #expect(parser.parse(URL(string: "gguk://login/extra")!) == nil)
+    }
+
     @Test("세그먼트를 깨뜨리는 코드는 링크를 만들지 않는다 — 읽을 수 없는 링크를 뿌리지 않기 위해", arguments: [
         "", "A B", "AB/12"
     ])

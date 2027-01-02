@@ -5,6 +5,7 @@ public struct RoomShareRoom: Identifiable, Equatable {
     public let name: String
     public let memo: String
     public let locationCount: Int
+    public let isShared: Bool
 
     public var locationCountText: String { "장소 \(locationCount)개" }
 }
@@ -15,7 +16,8 @@ public extension RoomShareRoom {
             id: room.id,
             name: room.name,
             memo: room.description ?? "",
-            locationCount: room.pinCount
+            locationCount: room.pinCount,
+            isShared: room.type == .shared
         )
     }
 }

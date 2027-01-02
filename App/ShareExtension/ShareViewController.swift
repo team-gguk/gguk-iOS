@@ -20,6 +20,8 @@ final class ShareViewController: UIViewController {
     /// 조립은 한 번만 한다 — 화면마다 만들면 HTTP 클라이언트가 여러 벌 생긴다.
     private lazy var dependencies = ShareExtensionDependencies()
 
+    private var store: SaveLinkStore?
+
     override func viewDidLoad() {
         super.viewDidLoad()
 
@@ -50,6 +52,7 @@ final class ShareViewController: UIViewController {
         // Store 를 여기서 만든다 — navigation 을 구독하려면 이 컨트롤러가 필요한데,
         // View 의 makeStore 안에서 self 를 잡으면 옵셔널 처리 때문에 폴백 Store 를 지어내야 한다.
         let store = makeSaveLinkStore(url: url)
+        self.store = store
         embed(SaveLinkView(makeStore: { store }))
     }
 
@@ -89,6 +92,7 @@ final class ShareViewController: UIViewController {
             handle: { [weak self] nav in
                 switch nav {
                 case .dismiss: self?.close()
+                case .openApp: self?.openApp()
                 }
             }
         )
@@ -107,6 +111,24 @@ final class ShareViewController: UIViewController {
             host.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
         ])
         host.didMove(toParent: self)
+    }
+
+    /// 꾹 앱을 로그인 요청 링크로 연다.
+    ///
+    /// **공식 지원 경로가 아니다.** 공유 익스텐션에는 앱을 여는 API 가 없어(`extensionContext.open` 은
+    /// 위젯류 전용) 응답자 체인에서 `UIApplication` 을 찾아 부른다. iOS 가 막으면 안내로 물러난다.
+    private func openApp() {
+        let application = sequence(first: self as UIResponder, next: { $0.next })
+            .lazy.compactMap { $0 as? UIApplication }.first
+        guard let application, let url = DeeplinkBuilder(configuration: .gguk).appURL(for: .signIn) else {
+            store?.send(.openAppFailed)
+            return
+        }
+        application.open(url, options: [:]) { [weak self] didOpen in
+            Task { @MainActor in
+                if didOpen { self?.close() } else { self?.store?.send(.openAppFailed) }
+            }
+        }
     }
 
     private func close() {

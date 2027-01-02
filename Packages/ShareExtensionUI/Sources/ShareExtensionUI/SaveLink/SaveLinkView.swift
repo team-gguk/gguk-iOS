@@ -72,6 +72,19 @@ public struct SaveLinkView: View {
                     snackbar("저장하지 못했어요. 다시 시도해주세요.",
                              identifier: "SaveLink.saveFailureSnackbar")
                 }
+
+                if store.state.openAppFailed {
+                    snackbar("꾹 앱을 직접 열어 주세요.", icon: .circleExclamation,
+                             identifier: "SaveLink.openAppFailureSnackbar")
+                }
+            }
+            .mhDialog(item: store.state.isOpenAppPromptPresented ? OpenAppPrompt() : nil) { _ in
+                MHDialog(
+                    title: "꾹 앱에서 먼저 시작해 주세요",
+                    message: "앱에서 설정을 마치면\n게시물의 장소를 저장할 수 있어요.",
+                    cancel: MHAction("취소") { store.send(.dismissOpenAppPrompt) },
+                    confirm: MHAction("앱 열기") { store.send(.tapOpenApp) }
+                )
             }
         }
     }
@@ -152,12 +165,17 @@ public struct SaveLinkView: View {
         snackbar("저장이 완료됐습니다.", identifier: "SaveLink.completionSnackbar")
     }
 
-    private func snackbar(_ title: String, identifier: String) -> some View {
-        MHSnackbar(title: title, icon: .checkThick)
+    private func snackbar(_ title: String, icon: MHIcon = .checkThick, identifier: String) -> some View {
+        MHSnackbar(title: title, icon: icon)
             .padding(.horizontal, 20)
             .padding(.bottom, 40)
             .accessibilityIdentifier(identifier)
     }
+}
+
+/// 팝업은 한 종류뿐이라 표시 여부만 값으로 만든다.
+private struct OpenAppPrompt: Identifiable {
+    let id = 0
 }
 
 #Preview("방 5개 — 644") {

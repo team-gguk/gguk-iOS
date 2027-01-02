@@ -25,7 +25,7 @@ public struct RoomShareState: Equatable {
     /// TODO: 실패 UI 미정(백엔드 미연동) — 재시도·스낵바 정책이 정해지면 붙인다.
     ///   지금은 실패를 흘리지 않고 state 에 남겨 두기만 한다.
     public var error: DomainError?
-    /// "새 방 만들기" 로그인 게이트.
+    /// "새 방 만들기" 와 예전 공동방 선택의 로그인 게이트.
     public var gate = RoomCreationGateState()
 
     public var canSubmit: Bool { selection.canSubmit && !isSaving && !gate.isChecking }
@@ -94,7 +94,9 @@ public func roomShareReducer(
     func loadTargets(_ state: inout RoomShareState) -> Effect<RoomShareAction, RoomShareNav> {
         state.isLoading = true
         let placeID = state.placeID
+        let wasLocked = state.gate.isSharedRoomLocked
         return .run { send in
+            if let change = gate.sharedRoomLockChange(from: wasLocked) { send(.gate(change)) }
             do {
                 send(.loaded(try await fetchTargets.execute(placeID: placeID)))
             } catch is CancellationError {
@@ -110,7 +112,12 @@ public func roomShareReducer(
         _ state: inout RoomShareState,
         _ action: RoomCreationGateAction
     ) -> Effect<RoomShareAction, RoomShareNav> {
-        gate.reduce(&state, at: \.gate, action, embed: { .gate($0) }) { _, signIn in
+        gate.reduce(&state, at: \.gate, action, embed: { .gate($0) }, onSharedRoomUnlocked: { state, roomID in
+            // 누른 방을 고른 채로 목록을 다시 받는다 — 비회원일 때는 그 방에 이 장소가 이미 있는지
+            // 서버가 알려 주지 않아, 이미 있는 방이면 `.loaded` 가 선택에서 뺀다.
+            if !state.selection.contains(roomID) { state.selection.toggle(roomID) }
+            return loadTargets(&state)
+        }) { _, signIn in
             .navigate(.goToCreateRoom(signIn: signIn))
         }
     }
@@ -124,6 +131,7 @@ public func roomShareReducer(
             state.isLoading = false
             state.rooms = targets.map { RoomShareRoom(from: $0.room) }
             state.alreadySavedRoomIDs = targets.alreadySavedRoomIDs
+            for id in targets.alreadySavedRoomIDs where state.selection.contains(id) { state.selection.toggle(id) }
             return .none
 
         case .loadFailed(let error):
@@ -136,6 +144,10 @@ public func roomShareReducer(
             guard !state.isSaving else { return .none }
             // 이미 저장된 방은 끌 수 없다. 뷰가 비활성으로 그리지만 뷰를 고치면 뚫린다.
             guard !state.alreadySavedRoomIDs.contains(roomID) else { return .none }
+            // 비회원은 예전 공동방에 저장할 수 없다 — 고르려면 로그인한다(위키 SYS-016 Flow B).
+            if state.gate.isSharedRoomLocked, state.rooms.contains(where: { $0.id == roomID && $0.isShared }) {
+                return advanceGate(&state, .checkSharedRoom(roomID))
+            }
             state.selection.toggle(roomID)
             return .none
 

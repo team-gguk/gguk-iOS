@@ -140,6 +140,7 @@ private struct StubArchiveDeps: ArchiveDeps {
     var recordPinAccess: RecordPinAccessUseCase = StubRecordPinAccess()
     var fetchProfile: FetchProfileUseCase = StubFetchProfile()
     var signIn: SocialSignInUseCase = StubSocialSignIn()
+    var lastKnownProfile: LastKnownProfileUseCase = StubLastKnownProfile()
     var roomCreationSignInTiming: RoomCreationSignInTimingUseCase = DefaultRoomCreationSignInTimingUseCase()
     var roomCreationPromptSnooze = SnoozeSwitch(
         key: "ArchiveCoordinatorTests.prompt",

@@ -289,7 +289,7 @@ struct AppDependencies: MemberDeps, HomeDeps, ArchiveDeps, NotificationDeps, Lau
         self.fetchInvitationPreview = DefaultFetchInvitationPreviewUseCase(repository: invitations)
         self.joinRoom = DefaultJoinRoomUseCase(repository: invitations)
 
-        self.deeplink = DeeplinkConfiguration(scheme: "gguk", host: "gguk.org")
+        self.deeplink = .gguk
         self.deeplinkParser = DeeplinkParser(configuration: self.deeplink)
     }
 }

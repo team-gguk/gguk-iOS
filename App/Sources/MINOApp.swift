@@ -47,7 +47,7 @@ struct RootView: View {
             // 화면이 갈려도 살아남아야 한다(`AppLaunchState.notice` 는 스플래시에서만 그려진다).
             .overlay(alignment: .bottom) { inviteNotice }
             .animation(.easeInOut(duration: 0.2), value: coordinator.inviteNotice)
-            .inviteJoinGateSheet(coordinator.inviteJoinGate)
+            .inviteJoinGateSheet(coordinator.inviteJoinGate, purpose: coordinator.joinGatePurpose)
             // 진입 단계와 무관하게 관찰한다 — `didBecomeActive` 가 스스로 `.main` 을 가드한다.
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active { coordinator.didBecomeActive() }

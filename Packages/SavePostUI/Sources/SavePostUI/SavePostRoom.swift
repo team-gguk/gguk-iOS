@@ -11,18 +11,22 @@ public struct SavePostRoom: Equatable, Identifiable, Sendable {
     /// "장소 N개" 에 들어갈 수.
     public let placeCount: Int
     public let thumbnail: MHRoomThumbnailKind
+    /// 로그인해야 고를 수 있는 방 — 비회원이 예전에 참여한 공동방이다. 겉모습은 다른 방과 같다(위키 SYS-002 Flow B).
+    public let requiresSignIn: Bool
 
     public init(
         id: String,
         name: String,
         memo: String? = nil,
         placeCount: Int,
-        thumbnail: MHRoomThumbnailKind = .color(.pink)
+        thumbnail: MHRoomThumbnailKind = .color(.pink),
+        requiresSignIn: Bool = false
     ) {
         self.id = id
         self.name = name
         self.memo = memo
         self.placeCount = placeCount
         self.thumbnail = thumbnail
+        self.requiresSignIn = requiresSignIn
     }
 }

@@ -65,6 +65,10 @@ public struct SaveLinkState: Equatable {
     public var isSaved = false
     /// 저장이 실패했다. 시트는 남기고 스낵바만 띄운다 — 다시 누를 수 있어야 한다.
     public var saveFailed = false
+    /// 로그인이 필요한 방을 눌러 꾹 앱으로 안내하는 팝업.
+    public var isOpenAppPromptPresented = false
+    /// "앱 열기" 를 눌렀는데 앱이 열리지 않았다. 직접 열어 달라고 안내한다.
+    public var openAppFailed = false
 
     public init(link: SharedLinkPreview, savedRoomIDs: Set<String> = []) {
         self.link = link
@@ -88,6 +92,11 @@ public enum SaveLinkAction: Equatable {
     case roomsLoaded([SavePostRoom])
     case roomsLoadFailed
     case toggleRoom(String)
+    /// 팝업의 "취소".
+    case dismissOpenAppPrompt
+    /// 팝업의 "앱 열기".
+    case tapOpenApp
+    case openAppFailed
     case tapSave
     case saveSucceeded
     case saveFailed
@@ -99,6 +108,8 @@ public enum SaveLinkAction: Equatable {
 /// 목적지가 아니라 일어난 일로 이름 붙인다 — 익스텐션은 화면을 옮기는 게 아니라 자기를 끝낸다.
 public enum SaveLinkNav: Equatable, Sendable {
     case dismiss
+    /// 로그인할 수 있게 꾹 앱을 연다. 열리면 익스텐션은 닫히고, 실패하면 `.openAppFailed` 로 돌아온다.
+    case openApp
 }
 
 public typealias SaveLinkStore = Store<SaveLinkState, SaveLinkAction, SaveLinkNav>
@@ -135,6 +146,13 @@ public func saveLinkReducer(
             guard !state.isSaving, !state.isSaved else { return .none }
             // 이미 저장된 방은 끌 수 없다 — 뷰가 체크박스를 비활성으로 그리지만, 뷰를 고치면 뚫린다.
             guard !state.savedRoomIDs.contains(id) else { return .none }
+            state.openAppFailed = false
+            // 비회원은 예전 공동방에 저장할 수 없고 익스텐션에서는 로그인할 수 없다 — 체크하지 않고 앱으로 안내한다.
+            if state.loadedRooms.contains(where: { $0.id == id && $0.requiresSignIn }) {
+                state.saveFailed = false
+                state.isOpenAppPromptPresented = true
+                return .none
+            }
             if state.selectedRoomIDs.contains(id) {
                 state.selectedRoomIDs.remove(id)
             } else {
@@ -142,11 +160,25 @@ public func saveLinkReducer(
             }
             return .none
 
+        case .dismissOpenAppPrompt:
+            state.isOpenAppPromptPresented = false
+            return .none
+
+        case .tapOpenApp:
+            guard state.isOpenAppPromptPresented else { return .none }
+            state.isOpenAppPromptPresented = false
+            return .navigate(.openApp)
+
+        case .openAppFailed:
+            state.openAppFailed = true
+            return .none
+
         case .tapSave:
             // 뷰의 비활성 처리는 UI 레이어 방어라 뷰가 바뀌면 뚫린다 — 조건은 여기서도 지킨다.
             guard state.canSubmit else { return .none }
             state.isSaving = true
             state.saveFailed = false
+            state.openAppFailed = false
             let url = state.link.url
             let ids = state.selectedRoomIDs
             return .run { send in

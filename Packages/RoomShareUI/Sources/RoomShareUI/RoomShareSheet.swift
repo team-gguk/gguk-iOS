@@ -356,6 +356,11 @@ private struct PreviewAccount: FetchProfileUseCase, SocialSignInUseCase {
     func execute(provider: SocialProvider) async throws -> SocialSignInOutcome { throw DomainError.unknown }
 }
 
+private struct PreviewLastKnownProfile: LastKnownProfileUseCase {
+    func execute() -> Profile? { nil }
+    func clear() {}
+}
+
 /// 프리뷰에는 띄울 flow 가 없다 — 커버 항목 자리만 채우는 빈 타입.
 private struct PreviewCoverItem: Identifiable { let id = 0 }
 
@@ -370,7 +375,8 @@ private struct PreviewCoverItem: Identifiable { let id = 0 }
                     savePin: PreviewSavePin(),
                     gate: RoomCreationGate(
                         signInGate: SignInGate(fetchProfile: PreviewAccount(), signIn: PreviewAccount()),
-                        timing: DefaultRoomCreationSignInTimingUseCase()
+                        timing: DefaultRoomCreationSignInTimingUseCase(),
+                        lastKnownProfile: PreviewLastKnownProfile()
                     )
                 )
             )
