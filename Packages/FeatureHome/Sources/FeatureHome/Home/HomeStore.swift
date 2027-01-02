@@ -612,6 +612,7 @@ public func homeReducer(
             //   현재 화면(로딩/빈상태/덱 분기)은 이 값을 읽지 않아 실패 시 빈 화면이 된다. 에러 표시 정책(재시도 등)
             //   확정 시 사용자향 메시지로 교체하고 contentBody 에 실패 분기를 추가한다.
             state.errorMessage = "\(error)"
+            state.pendingRoomID = nil   // 남기면 한참 뒤의 조회가 보던 방 대신 이 방을 연다
             return .none
 
         case .selectFilter(let filter):

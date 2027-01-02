@@ -1361,6 +1361,20 @@ extension HomeReducerTests {
         #expect(await lastViewed.saved == ["1"])
     }
 
+    @Test("L2 — 로그인하고 열기로 한 방의 조회가 실패하면 다음 조회까지 끌고 가지 않는다")
+    func load_failed_clearsPendingRoom() async {
+        var state = HomeState()
+        state.pendingRoomID = "2"
+        let store = makeStore(StubFetchRooms(result: .failure(.unknown)), state: state)
+        await store.send(.load) { $0.isLoading = true }
+        await store.receive(.loadFailed(.unknown)) {
+            $0.isLoading = false
+            $0.errorMessage = "unknown"
+            $0.pendingRoomID = nil
+        }
+        store.finish()
+    }
+
     @Test("L2 — 게시물 저장 시트에서 공동방을 누르면 로그인한 뒤에 그 방이 체크된다")
     func toggleSavePostRoom_guestSharedRoom_selectsAfterSignIn() async {
         var state = guestState()
