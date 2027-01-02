@@ -1281,3 +1281,127 @@ struct HomeReducerTests {
         )
     }
 }
+
+// MARK: - 예전 공동방 (위키 SYS-016 Flow B · SYS-020 Flow C)
+
+extension HomeReducerTests {
+    private static let personal = Room(
+        id: "me", type: .personal, name: "내 장소", description: nil,
+        color: nil, ownerId: "owner-1", createdAt: fixtureDate, pinCount: 1, memberCount: 1, users: []
+    )
+    private static let legacy = fixtureRooms[0]
+
+    /// 비회원이 내 장소를 보고 있는 홈. 목록에는 예전 공동방도 있다.
+    private func guestState() -> HomeState {
+        var state = HomeState(rooms: [Self.personal, Self.legacy], pins: deckPins("me", room: "me", count: 1))
+        state.gate.isSharedRoomLocked = true
+        return state
+    }
+
+    private var decks: StubRoomDecks {
+        StubRoomDecks(
+            decks: [
+                deckKey("me", .recommended): deckPins("me", room: "me", count: 1),
+                deckKey("1", .recommended): deckPins("legacy", room: "1", count: 1),
+            ]
+        )
+    }
+
+    @Test("L2 — 비회원이면 마지막으로 본 방이 공동방이어도 내 장소에서 시작한다")
+    func load_guest_startsFromPersonalRoom() async {
+        let rooms = [Self.personal, Self.legacy]
+        let spy = SpyRoomDecks(decks: decks.decks)
+        let store = makeStore(
+            StubFetchRooms(result: .success(rooms)), fetchPins: spy,
+            lastViewedRoom: SpyLastViewedRoom(stored: "1"), gate: StubRoomCreationGate(status: .guest)
+        )
+        store.exhaustive = false
+        await store.send(.load)
+        await store.receive(.gate(.sharedRoomLockChanged(true)))
+        await store.receive(.loaded(rooms))
+        await store.receive(.initialDeckLoaded(pins: deckPins("me", room: "me", count: 1), roomID: "me"))
+        #expect(store.currentState.currentRoom?.id == "me")
+        #expect(await spy.requestedRooms == ["me"])
+    }
+
+    @Test("L2 — 비회원이 카드를 다 넘겨도 잠긴 공동방은 조회하지 않고 완료 화면에 선다")
+    func swipeForward_guest_skipsLockedRoom() async {
+        let spy = SpyRoomDecks(decks: decks.decks)
+        var state = guestState()
+        state.viewedFilters = Set(PinFilter.allCases)
+        let store = makeStore(fetchPins: spy, state: state)
+        await store.send(.swipeForward) { $0.currentCardIndex = 1 }
+        #expect(store.currentState.hasViewedAllPlaces)
+        #expect(await spy.requestedRooms.isEmpty)
+        store.finish()
+    }
+
+    @Test("L2 — 비회원이 방 시트에서 공동방을 누르면 방을 바꾸지 않고 로그인하고, 로그인하면 그 방을 연다")
+    func selectRoom_guestSharedRoom_opensAfterSignIn() async {
+        let lastViewed = SpyLastViewedRoom(stored: "me")
+        let store = makeStore(
+            StubFetchRooms(result: .success([Self.personal, Self.legacy])), fetchPins: decks,
+            lastViewedRoom: lastViewed, gate: StubRoomCreationGate(status: .guest), state: guestState()
+        )
+        store.exhaustive = false
+        await store.send(.selectRoom("1"))
+        await store.receive(.gate(.sharedRoomChecked("1", .guest)))
+        #expect(store.currentState.gate.isLoginSheetPresented)
+        #expect(store.currentState.isRoomListPresented == false)
+        #expect(store.currentState.currentRoom?.id == "me")
+
+        await store.send(.gate(.selectLoginProvider(.kakao)))
+        await store.receive(.gate(.signInFinished(.kakao, .signedIn)))
+        await store.receive(.load)
+        await store.receive(.loaded([Self.personal, Self.legacy]))
+        await store.receive(.initialDeckLoaded(pins: deckPins("legacy", room: "1", count: 1), roomID: "1"))
+        #expect(store.currentState.currentRoom?.id == "1")
+        #expect(store.currentState.changedRoomToastID == "1")
+        #expect(store.currentState.pendingRoomID == nil)
+        #expect(await lastViewed.saved == ["1"])
+    }
+
+    @Test("L2 — 게시물 저장 시트에서 공동방을 누르면 로그인한 뒤에 그 방이 체크된다")
+    func toggleSavePostRoom_guestSharedRoom_selectsAfterSignIn() async {
+        var state = guestState()
+        let pinID = state.pins[0].id
+        state.savePost = SavePostState(pinID: pinID)
+        let store = makeStore(gate: StubRoomCreationGate(status: .guest), state: state)
+        await store.send(.toggleSavePostRoom("1")) {
+            $0.gate.isChecking = true
+            $0.gate.requestedRoomID = "1"
+        }
+        await store.receive(.gate(.sharedRoomChecked("1", .guest))) {
+            $0.gate.isChecking = false
+            $0.gate.isLoginSheetPresented = true
+        }
+        #expect(store.currentState.savePost?.checkedRoomIDs.isEmpty == true)
+        await store.send(.gate(.selectLoginProvider(.kakao))) { $0.gate.isSigningIn = true }
+        await store.receive(.gate(.signInFinished(.kakao, .signedIn))) {
+            $0.gate.isSigningIn = false
+            $0.gate.isLoginSheetPresented = false
+            $0.gate.isSharedRoomLocked = false
+            $0.savePost?.selectedRoomIDs = ["1"]
+        }
+        await store.receive(.savePostTargetsLoaded(pinID: pinID, alreadySavedRoomIDs: []))
+        store.finish()
+    }
+
+    @Test("L2 — 회원 확인 중에 게시물 저장 시트를 닫으면 로그인 시트가 뒤늦게 뜨지 않는다")
+    func dismissSavePost_discardsPendingCheck() async {
+        var state = guestState()
+        state.savePost = SavePostState(pinID: state.pins[0].id)
+        let store = makeStore(gate: StubRoomCreationGate(status: .guest), state: state)
+        await store.send(.toggleSavePostRoom("1")) {
+            $0.gate.isChecking = true
+            $0.gate.requestedRoomID = "1"
+        }
+        await store.send(.dismissSavePost) {
+            $0.savePost = nil
+            $0.gate.isChecking = false
+        }
+        await store.receive(.gate(.sharedRoomChecked("1", .guest)))
+        #expect(store.currentState.gate.isLoginSheetPresented == false)
+        store.finish()
+    }
+}

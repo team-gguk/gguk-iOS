@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 공동방 만들기 로그인 시트의 내용. 다른 시트와 `.sheet(item:)` 하나를 나눠 쓰는 화면이 직접 넣는다.
+/// 공동방 로그인 시트의 내용(만들기·예전 공동방 열기). 다른 시트와 `.sheet(item:)` 하나를 나눠 쓰는 화면이 직접 넣는다.
 public struct RoomCreationGateSheetContent: View {
     private let state: RoomCreationGateState
     private let send: (RoomCreationGateAction) -> Void
@@ -12,7 +12,7 @@ public struct RoomCreationGateSheetContent: View {
 
     public var body: some View {
         SignInGateSheetContent(
-            copy: .sharedRoomGate,
+            copy: state.requestedRoomID == nil ? .sharedRoomGate : .existingSharedRoomGate,
             isSigningIn: state.isSigningIn,
             isFailureVisible: state.notice == .signInFailed,
             onSelect: { send(.selectLoginProvider($0)) },
@@ -47,7 +47,7 @@ public struct RoomCreationGateNetworkNotice: View {
 }
 
 public extension View {
-    /// 공동방 만들기 로그인 시트를 붙인다.
+    /// 공동방 로그인 시트를 붙인다.
     func roomCreationGateSheet(
         _ state: RoomCreationGateState,
         send: @escaping (RoomCreationGateAction) -> Void

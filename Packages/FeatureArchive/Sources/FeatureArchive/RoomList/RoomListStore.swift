@@ -172,7 +172,11 @@ private func advanceGate(
     _ action: RoomCreationGateAction,
     _ gate: RoomCreationGate
 ) -> Effect<RoomListAction, RoomListNav> {
-    gate.reduce(&state, at: \.gate, action, embed: { .gate($0) }) { state, signIn in
+    gate.reduce(&state, at: \.gate, action, embed: { .gate($0) }, onSharedRoomUnlocked: { state, roomID in
+        // 로그인하면 비회원 기록이 계정으로 옮겨진다 — 목록을 다시 받고 그 응답에서 방을 찾아 연다.
+        state.pendingOpenRoomID = roomID
+        return .run { send in send(.load) }
+    }) { state, signIn in
         state.skipsNextCreatePrompt = true
         return .navigate(.goToCreateRoom(signIn: signIn))
     }
@@ -191,7 +195,9 @@ public func roomListReducer(
         switch action {
         case .load:
             let query = state.query
+            let wasLocked = state.gate.isSharedRoomLocked
             return .run { send in
+                if let change = gate.sharedRoomLockChange(from: wasLocked) { send(.gate(change)) }
                 do {
                     // 방 목록과 지도 마커를 **병렬로** 받는다(MVI 절제 규칙: 병렬은 async let → 1 action).
                     async let rooms = useCase.execute()
@@ -289,6 +295,10 @@ public func roomListReducer(
             guard let pin = state.pins.first(where: { $0.id.value == pinID }) else { return .none }
             return .navigate(.openPlaceDetail(pin))
         case .tapRoom(let room):
+            // 비회원에게 예전 공동방은 목록으로만 보인다 — 열려면 로그인한다(위키 SYS-016 Flow B).
+            if room.type == .shared, state.gate.isSharedRoomLocked {
+                return advanceGate(&state, .checkSharedRoom(room.id), gate)
+            }
             return .navigate(.openRoomDetail(room))
         // 세 진입(유도 시트·빈 상태 CTA·헤더 "+")이 모두 이 액션을 타므로 게이트도 여기 하나다.
         case .tapCreateRoom:

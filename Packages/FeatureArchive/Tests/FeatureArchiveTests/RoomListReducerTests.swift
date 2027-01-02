@@ -820,3 +820,81 @@ extension RoomListReducerTests {
         store.finish()
     }
 }
+
+// MARK: - 예전 공동방 (위키 SYS-016 Flow B — 비회원에게 목록으로만 보인다)
+
+extension RoomListReducerTests {
+    private func guestStore(_ gate: StubRoomCreationGate) async -> TestStore<RoomListState, RoomListAction, RoomListNav> {
+        let store = makeStore(signInGate: gate)
+        await store.send(.load)
+        await store.receive(.gate(.sharedRoomLockChanged(true))) { $0.gate.isSharedRoomLocked = true }
+        await store.receive(.loaded(fixtureRooms, pins: fixturePins, isPromptSnoozed: false)) {
+            $0.rooms = fixtureRooms
+            $0.pins = fixturePins
+        }
+        return store
+    }
+
+    private func tapSharedRoom(_ store: TestStore<RoomListState, RoomListAction, RoomListNav>) async {
+        await store.send(.tapRoom(fixtureRooms[1])) {
+            $0.gate.isChecking = true
+            $0.gate.requestedRoomID = "r2"
+        }
+    }
+
+    @Test("L2 — 비회원이 예전 공동방을 누르면 로그인하고, 목록을 다시 받은 뒤 그 방을 연다")
+    func tapRoom_guestSharedRoom_opensAfterSignIn() async {
+        let store = await guestStore(StubRoomCreationGate(status: .guest, result: .signedIn))
+        await tapSharedRoom(store)
+        await store.receive(.gate(.sharedRoomChecked("r2", .guest))) {
+            $0.gate.isChecking = false
+            $0.gate.isLoginSheetPresented = true
+        }
+        await store.send(.gate(.selectLoginProvider(.kakao))) { $0.gate.isSigningIn = true }
+        await store.receive(.gate(.signInFinished(.kakao, .signedIn))) {
+            $0.gate.isSigningIn = false
+            $0.gate.isLoginSheetPresented = false
+            $0.gate.isSharedRoomLocked = false
+            $0.pendingOpenRoomID = "r2"
+        }
+        await store.receive(.load)
+        await store.receive(.loaded(fixtureRooms, pins: fixturePins, isPromptSnoozed: false)) {
+            $0.pendingOpenRoomID = nil
+        }
+        store.receiveNavigation(.openRoomDetail(fixtureRooms[1]))
+        store.finish()
+    }
+
+    @Test("L2 — 로그인 시트를 닫으면 방을 열지 않는다")
+    func tapRoom_guestDismissesSheet_staysOnList() async {
+        let store = await guestStore(StubRoomCreationGate(status: .guest))
+        await tapSharedRoom(store)
+        await store.receive(.gate(.sharedRoomChecked("r2", .guest))) {
+            $0.gate.isChecking = false
+            $0.gate.isLoginSheetPresented = true
+        }
+        await store.send(.gate(.dismissLoginSheet)) { $0.gate.isLoginSheetPresented = false }
+        store.finish()
+    }
+
+    @Test("L2 — 회원인지 확인하지 못하면 로그인 시트 대신 네트워크 안내를 띄운다")
+    func tapRoom_unavailable_showsNetworkNotice() async {
+        let gate = StubRoomCreationGate(status: .guest)
+        let store = await guestStore(gate)
+        gate.status = .unavailable
+        await tapSharedRoom(store)
+        await store.receive(.gate(.sharedRoomChecked("r2", .unavailable))) {
+            $0.gate.isChecking = false
+            $0.gate.notice = .networkUnavailable
+        }
+        store.finish()
+    }
+
+    @Test("L1 — 비회원도 내 장소는 바로 연다")
+    func tapRoom_guestPersonalRoom_opens() async {
+        let store = await guestStore(StubRoomCreationGate(status: .guest))
+        await store.send(.tapRoom(fixtureRooms[0]))
+        store.receiveNavigation(.openRoomDetail(fixtureRooms[0]))
+        store.finish()
+    }
+}

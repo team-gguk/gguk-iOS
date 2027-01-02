@@ -61,7 +61,10 @@ struct HomeContentView: View {
         .sheet(isPresented: savePostBinding) {
             savePostSheet
         }
-        .roomCreationGateSheet(store.state.gate) { store.send(.gate($0)) }
+        // 게시물 저장 시트가 떠 있으면 로그인 시트는 그 시트 위에 띄운다(``savePostSheet``).
+        .roomCreationGateSheet(store.state.savePost == nil ? store.state.gate : RoomCreationGateState()) {
+            store.send(.gate($0))
+        }
     }
 
     /// 게시물 저장 시트의 딤. Figma `Material/Dimmer`(#171719 52%).
@@ -106,6 +109,11 @@ struct HomeContentView: View {
                 onToggleRoom: { store.send(.toggleSavePostRoom($0)) },
                 onSave: { store.send(.tapSavePost) }
             )
+            .roomCreationGateSheet(store.state.gate) { store.send(.gate($0)) }
+            .overlay(alignment: .top) {
+                RoomCreationGateNetworkNotice(state: store.state.gate) { store.send(.gate($0)) }
+                    .padding(.top, 12)
+            }
             // safeAreaBottom 0 — 시스템 시트가 하단 인셋을 이미 넣어 준다. detent 높이도 같은 이유로
             // 홈 인디케이터를 뺀 값이다(`.height` 는 안전영역 **위쪽** 높이).
             .presentationDetents([.height(savePostDetentHeight)])
@@ -520,13 +528,19 @@ private struct PreviewShareTargets: FetchShareTargetsUseCase {
 
 private let previewGate = RoomCreationGate(
     signInGate: SignInGate(fetchProfile: PreviewAccount(), signIn: PreviewAccount()),
-    timing: DefaultRoomCreationSignInTimingUseCase()
+    timing: DefaultRoomCreationSignInTimingUseCase(),
+    lastKnownProfile: PreviewLastKnownProfile()
 )
 
 /// 프리뷰 전용 — 프리뷰에서는 만들기를 누르지 않아 호출되지 않는다.
 private struct PreviewAccount: FetchProfileUseCase, SocialSignInUseCase {
     func execute() async throws -> Profile { throw CancellationError() }
     func execute(provider: SocialProvider) async throws -> SocialSignInOutcome { throw CancellationError() }
+}
+
+private struct PreviewLastKnownProfile: LastKnownProfileUseCase {
+    func execute() -> Profile? { nil }
+    func clear() {}
 }
 
 /// 프리뷰 전용 — 마지막으로 본 방 기록 없음(항상 최초 실행처럼 첫 방부터).

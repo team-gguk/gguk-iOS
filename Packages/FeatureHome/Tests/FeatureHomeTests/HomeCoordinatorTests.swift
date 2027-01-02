@@ -15,6 +15,7 @@ private struct StubDeps: HomeDeps {
     var createRoom: CreateRoomUseCase = StubCreateRoom()
     var fetchProfile: FetchProfileUseCase = StubRoomCreationGate()
     var signIn: SocialSignInUseCase = StubRoomCreationGate()
+    var lastKnownProfile: LastKnownProfileUseCase = StubLastKnownProfile()
     var roomCreationSignInTiming: RoomCreationSignInTimingUseCase = StubRoomCreationGate()
     var recordPinAccess: RecordPinAccessUseCase = StubRecordPinAccess()
     var fetchShareTargets: FetchShareTargetsUseCase = StubUnused()
