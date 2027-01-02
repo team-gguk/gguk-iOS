@@ -244,14 +244,14 @@ public final class ArchiveCoordinator: Coordinator {
 
     func handle(_ nav: RoomFormNav) {
         switch nav {
-        // spec FR-007 — 만들었으면 방 리스트를 스쳐 그 방 상세로 간다. 여기서는 id 만 세워 두고,
-        // 실제 전환은 방 리스트가 재조회로 그 방을 받은 뒤에 낸다(``RoomListAction/openCreatedRoom``).
+        // 만들었으면 방 리스트에 남아 완료 안내를 띄운다(SYS-001 Flow B). 고쳤으면 그 방 상세를
+        // 새 값으로 다시 연다(``RoomListAction/reopenEditedRoom``).
         case .didSubmit(let roomId):
             if editingRoom != nil {
                 editingRoom = nil
                 editedRoomID = roomId
             } else {
-                createdRoomID = roomId
+                createdRoomCount += 1
             }
             pop()
         case .didCancel, .didSkip:
@@ -259,12 +259,6 @@ public final class ArchiveCoordinator: Coordinator {
             editingRoom = nil
             pop()
         }
-    }
-
-    /// 방금 만든 방 id 를 읽고 지운다. 두 번째 호출은 `nil` — 같은 생성으로 상세가 두 번 열리지 않는다.
-    func consumeCreatedRoomID() -> String? {
-        defer { createdRoomID = nil }
-        return createdRoomID
     }
 
     func handle(_ nav: RoomDetailNav) {
@@ -417,18 +411,14 @@ public final class ArchiveCoordinator: Coordinator {
         roomsRevision += 1
     }
 
-    /// 방금 만든 방 id — 껍데기가 방 리스트에 넘겨 그 방 상세로 잇는다(spec FR-007).
-    ///
-    /// 방 전체가 아니라 id 만 드는 이유는 만들기 화면이 id 만 돌려주기 때문이다
-    /// (``RoomFormNav/didSubmit(roomId:)``). 상세는 멤버·장소 수까지 필요해 재조회 응답에서 찾는다.
-    private(set) var createdRoomID: String?
+    /// "+" 로 방을 만든 횟수 — 오를 때마다 껍데기가 완료 안내를 띄운다.
+    /// 공유 시트에서 만든 방은 세지 않는다. 그쪽은 시트로 돌아가 새 방을 바로 고르게 한다.
+    private(set) var createdRoomCount = 0
 
     /// 방금 **고친** 방 id — 껍데기가 방 리스트에 넘겨, 목록을 다시 받은 뒤 그 방 상세를 새 값으로
     /// 다시 연다.
     ///
-    /// 생성(``createdRoomID``)과 나눠 두는 이유는 지금 손에 있는 목록을 대하는 태도가 다르기
-    /// 때문이다. 만든 방은 그 목록에 아예 없어 곧장 "다음 응답에 열기" 예약으로 넘어가지만,
-    /// **고친 방은 목록에 있는데 값이 낡았다** — 그대로 열면 방금 고친 이름이 옛것으로 보인다.
+    /// 고친 방은 목록에 있는데 **값이 낡았다** — 그대로 열면 방금 고친 이름이 옛것으로 보인다.
     private(set) var editedRoomID: String?
 
     /// 방금 고친 방 id 를 읽고 지운다. 두 번째 호출은 `nil` — 한 번의 편집으로 재조회가 두 번 나가지 않는다.

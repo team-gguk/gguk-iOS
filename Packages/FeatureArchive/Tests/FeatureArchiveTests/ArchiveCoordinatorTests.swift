@@ -436,29 +436,27 @@ struct ArchiveCoordinatorTests {
         }
     }
 
-    // spec FR-007 — 만든 방 id 를 세워 두고, 껍데기가 방 리스트에 넘겨 상세로 잇는다.
-    @Test("FR-007 — didSubmit 은 만든 방 id 를 남기고, 한 번만 소비된다")
-    func didSubmit_recordsCreatedRoomID() {
+    @Test("SYS-001 — 방을 만들면 상세를 열지 않고 리스트로 돌아와 완료 안내를 띄운다")
+    func didSubmit_returnsToListWithNotice() {
         let coordinator = makeCoordinator()
         coordinator.handle(RoomListNav.goToCreateRoom(signIn: .notNeeded))
 
         coordinator.handle(RoomFormNav.didSubmit(roomId: "room-9"))
 
-        #expect(coordinator.path.isEmpty)   // 리스트로 pop 한 뒤 상세로 이어진다
-        #expect(coordinator.consumeCreatedRoomID() == "room-9")
-        #expect(coordinator.consumeCreatedRoomID() == nil)   // 같은 생성으로 두 번 열리지 않는다
+        #expect(coordinator.path.isEmpty)
+        #expect(coordinator.selectedRoom == nil)
+        #expect(coordinator.createdRoomCount == 1)
     }
 
-    // 취소·건너뛰기는 방을 만들지 않았으니 이어 갈 상세도 없다.
-    @Test("FR-007 — 취소·건너뛰기는 방 id 를 남기지 않는다")
-    func cancelDoesNotRecordCreatedRoomID() {
+    @Test("SYS-001 — 취소·건너뛰기는 완료 안내를 띄우지 않는다")
+    func cancelDoesNotNotifyCreation() {
         for nav: RoomFormNav in [.didCancel, .didSkip] {
             let coordinator = makeCoordinator()
             coordinator.handle(RoomListNav.goToCreateRoom(signIn: .notNeeded))
 
             coordinator.handle(nav)
 
-            #expect(coordinator.consumeCreatedRoomID() == nil)
+            #expect(coordinator.createdRoomCount == 0)
         }
     }
 
@@ -538,7 +536,7 @@ struct ArchiveCoordinatorTests {
     }
 
     // 목록에는 고치기 **전** 값이 들어 있다. 그걸로 열면 방금 고친 이름이 옛것으로 보인다 —
-    // 그래서 생성(`createdRoomID`)과 달리 재조회를 기다리는 경로로 보낸다.
+    // 그래서 재조회를 기다리는 경로로 보낸다.
     @Test("편집 저장은 pop 하고 재조회 뒤 다시 열 방을 예약한다")
     func editSubmit_popsAndSchedulesReopen() {
         let coordinator = makeCoordinator()
@@ -549,7 +547,7 @@ struct ArchiveCoordinatorTests {
 
         #expect(coordinator.path.isEmpty)
         #expect(coordinator.editingRoom == nil)
-        #expect(coordinator.consumeCreatedRoomID() == nil)   // 만든 게 아니라 고친 것이다
+        #expect(coordinator.createdRoomCount == 0)   // 만든 게 아니라 고친 것이다
         #expect(coordinator.consumeEditedRoomID() == fixtureRoom.id)
         #expect(coordinator.consumeEditedRoomID() == nil)    // 한 번의 편집으로 두 번 열지 않는다
     }

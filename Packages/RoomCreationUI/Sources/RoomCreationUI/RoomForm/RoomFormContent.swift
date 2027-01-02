@@ -21,8 +21,15 @@ private extension RoomFormMode {
 
     var cancelDialogTitle: String {
         switch self {
-        case .create: "공동방 만들기 화면에서 나가시겠어요?"
+        case .create: "공동방 만들기를 취소하시겠어요?"
         case .edit:   "공동방 편집 화면에서 나가시겠어요?"
+        }
+    }
+
+    var cancelDialogMessage: String? {
+        switch self {
+        case .create: "작성했던 내용들은 저장되지 않아요"
+        case .edit:   nil
         }
     }
 }
@@ -151,7 +158,7 @@ struct RoomFormContent: View {
     // MARK: 확인 다이얼로그
     //
     // Figma `6512:91948`(만들기) · `3798:167985`(만들기 나가기) · `3832:213756`(편집 나가기).
-    // 나가기 둘은 타이틀 한 줄 + 버튼 두 개다 — 설명 문구는 없다.
+    // 만들기 나가기의 문구는 기획서 SYS-001 Flow C 를 따른다.
 
     private func confirmDialog(_ dialog: RoomFormDialog) -> MHDialog {
         switch dialog {
@@ -165,6 +172,7 @@ struct RoomFormContent: View {
         case .cancelConfirm:
             MHDialog(
                 title: state.mode.cancelDialogTitle,
+                message: state.mode.cancelDialogMessage,
                 cancel: MHAction("취소") { send(.dismissDialog) },
                 confirm: MHAction("나가기") { send(.confirmCancel) }
             )
@@ -198,7 +206,7 @@ struct RoomFormContent: View {
         .accessibilityIdentifier("RoomForm.previewCard")
     }
 
-    // 고른 색의 방 썸네일. 아직 안 골랐으면 my-room 일러스트(Figma `Room Thumbnail_Empty` 기본 상태).
+    // 고른 색의 방 썸네일. 색을 모르는 방을 편집할 때는 my-room 일러스트(Figma `Room Thumbnail_Empty` 기본 상태).
     @ViewBuilder private var roomThumbnail: some View {
         if let index = state.selectedColorIndex, let color = RoomColorPalette.thumbnail(at: index) {
             MHRoomThumbnail(color: color, size: Metric.thumbnailSize)
@@ -216,7 +224,7 @@ struct RoomFormContent: View {
             heading: "방 이름",
             isRequired: true,
             // 오류 문구를 따로 두지 않는다 — 디자인(001-1-3)은 같은 안내문을 빨갛게 물들인다.
-            description: "한글·영문·숫자만 입력 가능해요. (공백 포함 \(RoomFormLimit.name)자 이내)",
+            description: "한글·영문·숫자만 입력 가능해요. (공백 포함 \(RoomFormLimit.name.lowerBound)~\(RoomFormLimit.name.upperBound)자)",
             status: state.isNameValid ? .normal : .negative,
             identifier: Self.nameFieldID
         )
@@ -289,7 +297,7 @@ struct RoomFormContent: View {
 }
 
 #Preview("취소 확인 다이얼로그") {
-    PreviewHost(roomName: "", roomDescription: "", selectedColorIndex: nil, dialog: .cancelConfirm)
+    PreviewHost(roomName: "민호야 잘하자", roomDescription: "", selectedColorIndex: nil, dialog: .cancelConfirm)
 }
 
 #Preview("편집 취소 확인 다이얼로그") {

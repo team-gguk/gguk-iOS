@@ -425,33 +425,7 @@ struct RoomListReducerTests {
         #expect(personalFirst([a, b, fixtureRooms[0]]).map(\.id) == ["r1", "r2", "r3"])
     }
 
-    // spec FR-007 — "생성 완료 시 [SCR-005] 방 상세로 직행".
-    // 만들기 화면은 id 만 주고 상세는 방 전체를 필요로 해서, 재조회 응답에서 찾아 연다.
-    @Test("FR-007 — 만든 방이 재조회로 도착하면 그 방 상세로 넘어간다")
-    func openCreatedRoom_waitsForReload() async {
-        let store = makeStore()
-
-        await store.send(.openCreatedRoom("r2")) { $0.pendingOpenRoomID = "r2" }
-        await store.send(.loaded(fixtureRooms, pins: fixturePins, isPromptSnoozed: true)) {
-            $0.pins = fixturePins
-            $0.rooms = fixtureRooms
-            $0.pendingOpenRoomID = nil
-        }
-        store.receiveNavigation(.openRoomDetail(fixtureRooms[1]))
-        store.finish()
-    }
-
-    // 공유 시트 경로처럼 목록이 이미 살아 있으면 기다릴 것이 없다.
-    @Test("FR-007 — 이미 목록에 있는 방이면 곧바로 연다")
-    func openCreatedRoom_opensImmediatelyIfLoaded() async {
-        let store = makeStore(state: RoomListState(rooms: fixtureRooms))
-
-        await store.send(.openCreatedRoom("r2"))
-        store.receiveNavigation(.openRoomDetail(fixtureRooms[1]))
-        store.finish()
-    }
-
-    // 편집은 생성과 다르다: 고친 방은 **이미 목록에 있는데 값이 낡았다.** 곧바로 열면 방금
+    // 고친 방은 **이미 목록에 있는데 값이 낡았다.** 곧바로 열면 방금
     // 고친 이름이 그대로 옛것으로 보이므로, 목록에 있어도 재조회를 기다린다.
     @Test("004-5 — 고친 방은 목록에 있어도 재조회를 기다렸다 연다")
     func reopenEditedRoom_waitsEvenWhenLoaded() async {
@@ -474,9 +448,9 @@ struct RoomListReducerTests {
         store.finish()
     }
 
-    // 방을 만든 직후라 유도 시트가 뜰 이유가 없다 — 상세로 넘어가는 길에 시트가 겹치면 안 된다.
-    @Test("FR-007 — 상세로 넘어가는 응답은 유도 시트를 띄우지 않는다")
-    func openCreatedRoom_doesNotShowCreatePrompt() async {
+    // 상세로 넘어가는 길에 시트가 겹치면 안 된다.
+    @Test("004-5 — 상세로 넘어가는 응답은 유도 시트를 띄우지 않는다")
+    func reopenEditedRoom_doesNotShowCreatePrompt() async {
         var state = RoomListState()
         state.pendingOpenRoomID = "r1"
         let store = makeStore(state: state)

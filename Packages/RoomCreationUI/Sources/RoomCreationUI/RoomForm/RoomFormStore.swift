@@ -37,7 +37,7 @@ public enum RoomFormDeps: Sendable {
 public enum RoomFormDialog: Equatable, Identifiable, Sendable {
     /// CTA 를 눌렀을 때 — "공동방을 저장하시겠어요?" (디자인 001-1-4)
     case saveConfirm
-    /// 뒤로가기를 눌렀을 때 — "만들기를 취소하시겠어요?" (디자인 001-1-4)
+    /// 뒤로가기를 눌렀을 때 — "공동방 만들기를 취소하시겠어요?". 만들기는 작성한 내용이 있을 때만 묻는다(SYS-001 Flow C).
     case cancelConfirm
 
     public var id: Self { self }
@@ -66,6 +66,9 @@ public struct RoomFormState: Equatable {
     public var gate = RoomCreationGateState()
     public var signInNotice: RoomFormSignInNotice?
 
+    /// 새 공동방에 미리 골라 두는 색(SYS-001 Flow A).
+    static let defaultColorIndex = RoomColorPalette.index(of: .red)
+
     /// 편집으로 열 때는 기존 방 값을 그대로 넣어 연다 — ``makeRoomFormStore(_:handle:)`` 가 채운다.
     public init(
         mode: RoomFormMode = .create,
@@ -77,7 +80,8 @@ public struct RoomFormState: Equatable {
         self.mode = mode
         self.roomName = roomName
         self.roomDescription = roomDescription
-        self.selectedColorIndex = selectedColorIndex
+        // 편집은 채우지 않는다 — 색을 모르는 방을 열었다고 빨강으로 바꿔 저장하면 안 된다.
+        self.selectedColorIndex = selectedColorIndex ?? (mode == .create ? Self.defaultColorIndex : nil)
         self.isSaving = false
         self.saveError = nil
         self.requiresSignIn = signIn == .required
@@ -86,10 +90,10 @@ public struct RoomFormState: Equatable {
         }
     }
 
-    /// 방 이름을 에러로 그릴지 — **입력 중 기준이라 자모를 봐준다.**
-    /// 조합 중간 상태를 에러로 치면 한글을 치는 내내 빨간 테두리가 깜빡인다.
+    /// 방 이름이 규칙을 지키는가 — 앞뒤 공백을 뺀 2~15자, 허용 문자만(SYS-001 Flow A).
+    /// 아직 아무것도 안 적은 이름은 오류로 그리지 않는다. 확정은 ``isSubmitEnabled`` 가 막는다.
     public var isNameValid: Bool {
-        isNameAcceptable(Self.typingScalars)
+        nameToSave.isEmpty || isNameSubmittable
     }
 
     /// 방 설명이 규칙을 지키는가 — 상한 길이만 본다(문자 제한 없음).
@@ -97,24 +101,22 @@ public struct RoomFormState: Equatable {
         roomDescription.count <= RoomFormLimit.description
     }
 
-    /// 공백만 있는 이름은 확정 비활성. 상한 초과·형식 오류도 막는다 —
+    /// 이름과 설명이 모두 규칙을 지켜야 열린다 —
     /// 디자인 ⑤ "방 이름을 오류 입력 시 3·4번을 입력하더라도 비활성화 상태 유지".
     /// 저장 중에도 잠근다.
-    ///
-    /// **표시 기준(``isNameValid``)보다 엄격하다** — 조합이 덜 끝난 자모는 보내지 않는다.
-    /// 조합이 끝나면 버튼이 저절로 열린다.
     public var isSubmitEnabled: Bool {
-        // trimmingCharacters 는 버릴 String 을 새로 할당한다 — 첫 비공백에서 끊는 편이 싸다.
-        roomName.contains { !$0.isWhitespace }
-            && isNameAcceptable(Self.submittableScalars)
-            && isDescriptionValid
-            && !isSaving
+        isNameSubmittable && isDescriptionValid && !isSaving
     }
 
-    /// 이름이 길이 상한을 지키고 주어진 문자 집합 안에 있는가.
-    private func isNameAcceptable(_ allowed: CharacterSet) -> Bool {
-        roomName.count <= RoomFormLimit.name
-            && roomName.unicodeScalars.allSatisfy(allowed.contains)
+    private var isNameSubmittable: Bool {
+        let name = nameToSave
+        return RoomFormLimit.name.contains(name.count)
+            && name.unicodeScalars.allSatisfy(Self.allowedScalars.contains)
+    }
+
+    /// 만들기 폼에 작성한 내용이 있는가 — 나갈 때 물어볼지 가른다. 미리 골라 둔 색은 작성한 게 아니다.
+    var hasDraft: Bool {
+        !roomName.isEmpty || !roomDescription.isEmpty || selectedColorIndex != Self.defaultColorIndex
     }
 
     /// 서버로 보낼 방 이름. 앞뒤 공백은 떼고 보낸다.
@@ -128,8 +130,8 @@ public struct RoomFormState: Equatable {
         return trimmed.isEmpty ? nil : trimmed
     }
 
-    /// 서버로 보낼 색. 폼은 색 없이도 확정되므로 미선택은 `gray` 로 나간다 — 서버가 `color` 를
-    /// 필수로 요구해 "안 고름"도 값으로 표현해야 한다.
+    /// 서버로 보낼 색. 편집은 색을 모르는 방을 미선택으로 여는데, 서버가 `color` 를 필수로 요구해
+    /// "안 고름"도 값(`gray`)으로 표현해야 한다.
     ///
     /// 미리보기 썸네일도 미선택일 때 my-room 을 그리므로 **본 것과 저장되는 것이 일치한다**
     /// (`gray` 는 썸네일이 없어 같은 폴백을 탄다).
@@ -137,30 +139,17 @@ public struct RoomFormState: Equatable {
         selectedColorIndex.flatMap(RoomColorPalette.color(at:)) ?? .gray
     }
 
-    /// **서버로 보낼 수 있는** 문자 — 한글 완성형·영문·숫자·공백. 안내 문구가 약속하는 집합이다.
-    ///
-    /// 자모를 뺀다. 서버는 방 `name` 에 패턴을 걸지 않아 자모도 201 로 받지만(닉네임과 다르다 —
-    /// `POST /api/v1/users` 의 `nickname` 만 `^[가-힣A-Za-z ]+$` 다), 조합이 덜 끝난 `ㄱ` 이
-    /// 방 이름으로 굳어 목록에 남는 걸 클라이언트가 막는다.
+    /// 방 이름에 쓸 수 있는 문자 — 한글·한글 자모·영문·숫자·공백(SYS-001 Flow A).
     /// `CharacterSet.alphanumerics` 를 쓰지 않는 건 그게 일본어·키릴까지 통과시키기 때문.
-    private static let submittableScalars: CharacterSet = {
+    private static let allowedScalars: CharacterSet = {
         var set = CharacterSet()
         set.insert(charactersIn: "a"..."z")
         set.insert(charactersIn: "A"..."Z")
         set.insert(charactersIn: "0"..."9")
         set.insert(charactersIn: "\u{AC00}"..."\u{D7A3}")   // 한글 완성형
-        set.insert(" ")
-        return set
-    }()
-
-    /// **입력 중** 허용 문자 — 보낼 수 있는 집합에 자모를 더한 것.
-    ///
-    /// 조합 중간 상태(`ㄱ`, `ㅏ`)가 잠깐 state 로 들어오는데 이걸 에러로 치면 한글을 치는 내내
-    /// 빨간 테두리가 깜빡인다. **보여주는 기준만 느슨하게** 두고 확정은 ``submittableScalars`` 로 막는다.
-    private static let typingScalars: CharacterSet = {
-        var set = submittableScalars
         set.insert(charactersIn: "\u{3131}"..."\u{318E}")   // 호환 자모
         set.insert(charactersIn: "\u{1100}"..."\u{11FF}")   // 조합형 자모
+        set.insert(" ")
         return set
     }()
 }
@@ -194,7 +183,7 @@ public enum RoomFormNav: Equatable, Sendable {
     /// `Room` 통째가 아니라 id 만 나른다 — 뒤따르는 화면(친구 초대)이 필요한 게 그것뿐이고,
     /// `Sendable` 유지도 단순하다. 더 필요해지면 그때 넓힌다.
     case didSubmit(roomId: String)
-    /// 사용자가 폼을 그만뒀다. 생성 모드에서는 확인 다이얼로그의 "나가기" 를 거친 결과다.
+    /// 사용자가 폼을 그만뒀다. 작성한 내용이 있었다면 확인 다이얼로그의 "나가기" 를 거친 결과다.
     case didCancel
     case didSkip
 }
@@ -206,7 +195,7 @@ public typealias RoomFormStore = Store<RoomFormState, RoomFormAction, RoomFormNa
 /// > ⚠️ 설명 상한이 **서버(20자)와 다르다.** 21자 이상은 확정 버튼이 열린 채 저장이 400 으로
 /// > 실패한다 — 어느 쪽에 맞출지 미정이라 이번에는 손대지 않았다.
 public enum RoomFormLimit {
-    public static let name = 15
+    public static let name = 2...15
     public static let description = 30
 }
 
@@ -274,9 +263,10 @@ public func roomFormReducer(
             state.signInNotice = nil
             state.dialog = .saveConfirm
             return .none
-        // 입력이 비어 있어도 묻는다 — 디자인 ⑦ 에 조건이 없다. 문구는 화면이 mode 로 고른다.
+        // 만들기는 작성한 내용이 없으면 묻지 않고 나간다(SYS-001 Flow C). 문구는 화면이 mode 로 고른다.
         case .tapBack:
             state.signInNotice = nil   // 나가려는 사람에게 저장 확인을 이어서 띄우지 않는다
+            guard state.mode == .edit || state.hasDraft else { return .navigate(.didCancel) }
             state.dialog = .cancelConfirm
             return .none
         case .confirmSubmit:
