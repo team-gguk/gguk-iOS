@@ -12,6 +12,9 @@ public struct DeeplinkConfiguration: Equatable, Sendable {
     /// > (브라우저 폴백도 못 한다). 도메인 확정 시 함께 결정해 복수 호스트로 넓힐지 정한다.
     public let host: String
 
+    /// 앱과 공유 익스텐션이 함께 쓰는 값. 스킴은 `App/Info.plist` 의 `CFBundleURLTypes` 와 같아야 한다.
+    public static let gguk = DeeplinkConfiguration(scheme: "gguk", host: "gguk.org")
+
     public init(scheme: String, host: String) {
         // 스킴·호스트는 RFC 상 대소문자를 구분하지 않는다. 비교 지점마다 정규화하지 않도록 여기서 한 번만 낮춘다.
         self.scheme = scheme.lowercased()

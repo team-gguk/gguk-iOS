@@ -4,6 +4,8 @@ import Foundation
 /// 진입 경로(웹 링크·custom scheme·푸시)가 달라도 목적지 표현은 이 타입 하나로 모은다.
 public enum Deeplink: Equatable, Sendable {
     case invite(code: String)
+    /// 비회원에게 로그인을 요청한다 — 공유 익스텐션이 앱으로 넘길 때 쓴다(익스텐션에서는 로그인할 수 없다).
+    case signIn
 }
 
 // MARK: - 경로 문법
@@ -12,10 +14,12 @@ public enum Deeplink: Equatable, Sendable {
 /// 나뉘어 있으면 "우리가 만든 링크를 우리 앱이 못 읽는" 상태가 조용히 생긴다.
 extension Deeplink {
     static let inviteSegment = "r"
+    static let signInSegment = "login"
 
     var segments: [String] {
         switch self {
         case .invite(let code): [Self.inviteSegment, code]
+        case .signIn: [Self.signInSegment]
         }
     }
 
@@ -24,6 +28,9 @@ extension Deeplink {
         case Self.inviteSegment:
             guard segments.count == 2, Self.isValidSegment(segments[1]) else { return nil }
             self = .invite(code: segments[1])
+        case Self.signInSegment:
+            guard segments.count == 1 else { return nil }
+            self = .signIn
         default:
             return nil
         }
