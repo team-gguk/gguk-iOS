@@ -25,7 +25,7 @@ struct InviteJoinGateWindowModifier: ViewModifier {
 /// 로그인 시트 전용 창의 수명을 쥔다.
 @Observable
 @MainActor
-private final class InviteJoinGateWindowPresenter {
+final class InviteJoinGateWindowPresenter {
     private(set) var isPresented = false
     private(set) var store: InviteJoinGateStore?
     private(set) var purpose: InviteJoinGatePurpose = .joinInvite
@@ -43,7 +43,11 @@ private final class InviteJoinGateWindowPresenter {
             isPresented = true
             return
         }
-        guard let scene = anchor?.window?.windowScene else { return }
+        guard let scene = anchor?.window?.windowScene else {
+            // 띄울 곳이 없다. 게이트를 닫아 두지 않으면 떠 있는 줄 알고 다음 요청을 막는다.
+            store.send(.dismissLoginSheet)
+            return
+        }
         anchor?.window?.endEditing(true)
         didSheetAppear = false
         let window = UIWindow(windowScene: scene)
