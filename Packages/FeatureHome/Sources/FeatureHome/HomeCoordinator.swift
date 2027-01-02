@@ -221,8 +221,10 @@ public final class HomeCoordinator: Coordinator {
 
     func handle(_ nav: RoomFormNav) {
         switch nav {
-        case .didSubmit, .didCancel, .didSkip:
-            // 저장은 폼이 이미 끝냈다 — 여기 오면 서버에 반영된 뒤다. 취소도 같은 자리로 돌아간다.
+        case .didSubmit(let roomId):
+            homeStore?.send(.roomCreated(roomId))
+            pop()
+        case .didCancel, .didSkip:
             pop()
         }
     }

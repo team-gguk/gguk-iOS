@@ -108,6 +108,18 @@ struct HomeCoordinatorTests {
         #expect(coordinator.path == [.createRoom(signIn: .notNeeded)])
     }
 
+    @Test("SYS-020 — didSubmit 은 만든 방을 홈에 알리고, 취소는 알리지 않는다")
+    func handleRoomFormNav_tellsHomeCreatedRoom() {
+        let coordinator = HomeCoordinator(deps: StubDeps())
+        let store = coordinator.makeHomeStore()
+
+        coordinator.handle(RoomFormNav.didCancel)
+        #expect(store.state.createdRoomID == nil)
+
+        coordinator.handle(RoomFormNav.didSubmit(roomId: "room-1"))
+        #expect(store.state.createdRoomID == "room-1")
+    }
+
     @Test("방 만들기에서 didSubmit 은 홈으로 pop 한다")
     func handleRoomFormNav_popsHome() {
         let coordinator = HomeCoordinator(deps: StubDeps())

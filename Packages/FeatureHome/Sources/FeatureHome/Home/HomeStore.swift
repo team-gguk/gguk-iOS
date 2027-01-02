@@ -9,6 +9,8 @@ public struct HomeState: Equatable {
     public var errorMessage: String?
     /// 공동방 만들기 로그인 게이트.
     public var gate = RoomCreationGateState()
+    /// 다음 진입 로드가 열 방 — 방금 만든 방이다(SYS-020 Flow D). 첫 덱이 도착하면 비운다.
+    public var createdRoomID: String?
     /// 현재 조회 기준(필터 칩). 덱을 다 넘기면 이 방의 **미확인 정렬**로 자동 전환된다.
     public var selectedFilter: PinFilter
     /// **현재 방**의 기준별 덱(캐시). 칩을 오가도 재조회 없이 이어 본다 — 칩으로 건너뛴 덱도
@@ -252,6 +254,8 @@ public enum HomeAction: Equatable {
     case deckLoadFailed(roomID: String, filter: PinFilter, revertTo: DeckPosition)
     /// 방 리스트 시트·빈 상태 CTA 가 공유하는 진입 액션. 회원 확인(게이트)을 먼저 거친다.
     case tapCreateRoom
+    /// 방을 만들었다 — 홈으로 돌아가며 나가는 재조회가 그 방의 덱을 연다.
+    case roomCreated(String)
     /// 공동방 만들기 로그인 게이트의 진행.
     case gate(RoomCreationGateAction)
     case swipeForward
@@ -541,14 +545,15 @@ public func homeReducer(
             // 이 순서가 곧 **방 우선 순회의 순서**이기도 하다(뱃지·카드덱·방리스트가 모두 이 order 를 따른다).
             let ordered = rooms.filter { $0.type == .personal } + rooms.filter { $0.type == .shared }
             state.rooms = ordered
+            // 방금 만든 방은 마지막으로 보던 방보다 앞선다. 목록에 없으면 평소처럼 시작한다.
+            let createdRoom = ordered.first { $0.id == state.createdRoomID }
             // isLoading 은 여기서 끄지 않는다 — 첫 덱까지 도착해야 표시할 카드 유무가 정해지므로
             // initialDeckLoaded 에서 끈다. (여기서 끄면 카드 도착 전 빈 상태+CTA 가 한 프레임 깜빡인다)
             return .run { send in
                 do {
                     // 정책 3: 재실행 시 마지막으로 보던 방부터 이어 본다. 그 방이 사라졌으면 첫 방.
-                    let startRoomID = await lastViewedRoom.load()
-                    let room = ordered.first { $0.id == startRoomID } ?? ordered.first
-                    guard let room else {
+                    let lastRoomID = await lastViewedRoom.load()
+                    guard let room = createdRoom ?? ordered.first(where: { $0.id == lastRoomID }) ?? ordered.first else {
                         send(.initialDeckLoaded(pins: [], roomID: ""))
                         return
                     }
@@ -653,6 +658,10 @@ public func homeReducer(
         case .tapCreateRoom:
             state.isRoomListPresented = false
             return advanceGate(&state, .check, gate)
+        case .roomCreated(let roomID):
+            // 조회는 여기서 내지 않는다 — 만들기 화면에서 pop 하면 홈의 `.task` 가 `.load` 를 낸다.
+            state.createdRoomID = roomID
+            return .none
         case .gate(let action):
             return advanceGate(&state, action, gate)
 
@@ -664,6 +673,9 @@ public func homeReducer(
             state.decks = [:]
             state.pins = pins
             state.currentCardIndex = 0
+            // 만든 방에 도착했다 — 직접 방을 바꾼 것과 같으니 전환 툴팁을 띄운다.
+            if state.createdRoomID == roomID { state.changedRoomToastID = roomID }
+            state.createdRoomID = nil
             state.isLoading = false   // 첫 덱까지 도착 → 이제 카드 유무가 확정돼 로딩 종료
             // 진입 정렬(꾹 Pick)이 비면 그 방 안에서 데이터가 있는 정렬을 찾는다 — 방은 넘기지 않는다.
             // 앱을 켠 직후 사용자가 고르지도 않은 방에 가 있으면 어디로 왔는지 알 수 없다.

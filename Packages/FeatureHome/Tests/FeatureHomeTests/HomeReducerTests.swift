@@ -502,6 +502,37 @@ struct HomeReducerTests {
         store.finish()
     }
 
+    @Test("SYS-020 — 방을 만들고 돌아오면 마지막으로 보던 방이 아니라 새 방을 연다")
+    func roomCreated_opensNewRoom() async {
+        let store = makeStore(lastViewedRoom: SpyLastViewedRoom(stored: "1"))
+        store.exhaustive = false
+        await store.send(.roomCreated("2"))
+        await store.send(.load)
+        await store.receive(.loaded(fixtureRooms))
+        await store.receive(.initialDeckLoaded(pins: [], roomID: "2"))
+        await store.receive(.probeLoaded(pins: [], roomIndex: 1, filter: .latest))
+        await store.receive(.myCoordinateResolved(stubCoordinate))
+        await store.receive(.probeLoaded(pins: [], roomIndex: 1, filter: .nearby))
+
+        #expect(store.currentState.currentRoom?.id == "2")
+        #expect(store.currentState.changedRoomToastID == "2")
+        #expect(store.currentState.createdRoomID == nil)   // 다음 조회까지 끌고 가지 않는다
+        #expect(store.currentState.hasViewedAllPlaces)     // 빈 방이라 완료 안내가 선다
+        store.finish()
+    }
+
+    @Test("SYS-020 — 만든 방이 목록에 없으면 마지막으로 보던 방을 연다")
+    func roomCreated_fallsBackWhenMissing() async {
+        let store = makeStore(lastViewedRoom: SpyLastViewedRoom(stored: "2"))
+        store.exhaustive = false
+        await store.send(.roomCreated("없는 방"))
+        await store.send(.load)
+        await store.receive(.loaded(fixtureRooms))
+        await store.receive(.initialDeckLoaded(pins: [], roomID: "2"))
+
+        #expect(store.currentState.changedRoomToastID == nil)
+    }
+
     @Test("L2 — 꾹 Pick 을 다 넘기면 같은 방의 최신순으로 이어진다 (방은 넘기지 않는다)")
     func deckExhausted_advancesToNextFilterInSameRoom() async {
         // 꾹 Pick 2장 · 최신순 2장 — 꾹 Pick 을 다 넘기면 최신순이 열려야 한다.
