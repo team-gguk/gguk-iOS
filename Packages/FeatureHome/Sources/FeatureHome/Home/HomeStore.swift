@@ -9,7 +9,7 @@ public struct HomeState: Equatable {
     public var errorMessage: String?
     /// 공동방 만들기 로그인 게이트.
     public var gate = RoomCreationGateState()
-    /// 다음 진입 로드가 열 방 — 방금 만든 방이다(SYS-020 Flow D). 첫 덱이 도착하면 비운다.
+    /// 다음 진입 로드가 열 방 — 방금 만든 방이다(SYS-020 Flow D). 첫 덱이 도착하거나 조회가 실패하면 비운다.
     public var createdRoomID: String?
     /// 현재 조회 기준(필터 칩). 덱을 다 넘기면 이 방의 **미확인 정렬**로 자동 전환된다.
     public var selectedFilter: PinFilter
@@ -575,6 +575,7 @@ public func homeReducer(
             //   현재 화면(로딩/빈상태/덱 분기)은 이 값을 읽지 않아 실패 시 빈 화면이 된다. 에러 표시 정책(재시도 등)
             //   확정 시 사용자향 메시지로 교체하고 contentBody 에 실패 분기를 추가한다.
             state.errorMessage = "\(error)"
+            state.createdRoomID = nil   // 남기면 한참 뒤의 조회가 보던 방 대신 이 방을 연다
             return .none
 
         case .selectFilter(let filter):

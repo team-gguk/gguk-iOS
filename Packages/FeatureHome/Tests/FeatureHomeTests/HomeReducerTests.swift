@@ -533,6 +533,20 @@ struct HomeReducerTests {
         #expect(store.currentState.changedRoomToastID == nil)
     }
 
+    @Test("SYS-020 — 만든 방을 열 조회가 실패하면 다음 조회까지 끌고 가지 않는다")
+    func roomCreated_loadFailed_clearsCreatedRoom() async {
+        var state = HomeState()
+        state.createdRoomID = "2"
+        let store = makeStore(StubFetchRooms(result: .failure(.unknown)), state: state)
+        await store.send(.load) { $0.isLoading = true }
+        await store.receive(.loadFailed(.unknown)) {
+            $0.isLoading = false
+            $0.errorMessage = "unknown"
+            $0.createdRoomID = nil
+        }
+        store.finish()
+    }
+
     @Test("L2 — 꾹 Pick 을 다 넘기면 같은 방의 최신순으로 이어진다 (방은 넘기지 않는다)")
     func deckExhausted_advancesToNextFilterInSameRoom() async {
         // 꾹 Pick 2장 · 최신순 2장 — 꾹 Pick 을 다 넘기면 최신순이 열려야 한다.
