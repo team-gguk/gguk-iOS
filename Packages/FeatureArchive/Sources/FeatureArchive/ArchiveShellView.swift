@@ -164,11 +164,9 @@ struct ArchiveShellView: View {
         // 위 `.task` 는 시트가 떠도 돌지 않으므로 그 경로는 이 신호로만 갱신된다.
         // 방을 만든 직후라 공동방이 반드시 있어 이 재조회가 유도 시트를 띄우지는 않는다.
         .onChange(of: coordinator.roomsRevision) { _, _ in roomListStore?.send(.load) }
-        // FR-007 — 방을 만들고 돌아왔다. 위 `.task` 가 낸 재조회가 끝나는 대로 그 방 상세로 이어진다.
-        .onChange(of: coordinator.createdRoomID) { _, id in
-            guard id != nil, let roomID = coordinator.consumeCreatedRoomID() else { return }
-            roomListStore?.send(.openCreatedRoom(roomID))
-        }
+        // 방을 만들고 돌아왔다(SYS-001 Flow B). 새 방은 위 `.task` 의 재조회로 "내 장소" 바로 아래에
+        // 들어온다 — 서버가 최신순으로 준다.
+        .onChange(of: coordinator.createdRoomCount) { _, _ in showToast("공동방 생성이 완료되었어요") }
         // 방을 고치고 돌아왔다 — 위 `.task` 가 낸 재조회가 끝나는 대로 그 방 상세를 새 값으로 다시 연다.
         .onChange(of: coordinator.editedRoomID) { _, id in
             guard id != nil, let roomID = coordinator.consumeEditedRoomID() else { return }
@@ -349,7 +347,11 @@ struct ArchiveShellView: View {
     /// 시트 위가 아니라 그 자리에 스낵바가 남아야 하기 때문(기획 011-2).
     private func showShareToast() {
         guard coordinator.consumeSavedShare() else { return }
-        toastMessage = "공유가 완료되었습니다."
+        showToast("공유가 완료되었습니다.")
+    }
+
+    private func showToast(_ message: String) {
+        toastMessage = message
         toastToken += 1
     }
 

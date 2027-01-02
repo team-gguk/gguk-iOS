@@ -34,9 +34,8 @@ public struct RoomListState: Equatable {
     /// 현위치 요청(003-1 ⑦)이 진행 중인가. 연타로 시스템 권한 팝업을 두 번 띄우지 않기 위한 가드.
     public var isLocating = false
 
-    /// 목록이 도착하면 곧바로 열어야 할 방 — 방금 만든 방이다(spec FR-007 "생성 완료 시 방 상세로 직행").
-    /// 만들기 화면은 방 id 만 돌려주는데 상세는 방 전체(멤버·장소 수)를 필요로 해서, 재조회를 기다렸다
-    /// 그 응답에서 찾아 연다.
+    /// 목록이 도착하면 곧바로 열어야 할 방 — 방금 고친 방이다. 편집 화면은 방 id 만 돌려주는데
+    /// 상세는 방 전체(멤버·장소 수)를 필요로 해서, 재조회를 기다렸다 그 응답에서 찾아 연다.
     public var pendingOpenRoomID: String?
 
     /// 공동방 만들기 로그인 게이트.
@@ -62,12 +61,6 @@ public struct RoomListState: Equatable {
     /// 공동방을 하나라도 가졌는가. 빈 상태 노출과 유도 시트가 같은 기준을 봐야 해서 여기서 한 번만 정의한다.
     public var hasSharedRoom: Bool {
         rooms.contains { $0.type == .shared }
-    }
-
-    /// 목록에서 id 로 방을 찾는다 — 방금 만든 방을 상세로 잇는 두 경로(`.openCreatedRoom` 과
-    /// 그 예약을 소비하는 `.loaded`)가 함께 쓴다.
-    func room(id: String) -> Room? {
-        rooms.first { $0.id == id }
     }
 
     /// 억제 플래그를 읽고 지운다. 반환값이 `true` 면 이번 응답은 시트 판정을 건너뛴다.
@@ -106,12 +99,9 @@ public enum RoomListAction: Equatable {
     case tapCreateRoom
     /// 공동방 만들기 로그인 게이트의 진행.
     case gate(RoomCreationGateAction)
-    /// 방을 만들고 돌아왔다 — 그 방 상세로 이어 간다(spec FR-007).
-    case openCreatedRoom(String)
     /// 방을 **고치고** 돌아왔다 — 목록을 다시 받은 뒤 그 방 상세를 새 값으로 다시 연다.
     ///
-    /// ``openCreatedRoom(_:)`` 과 달리 지금 손에 있는 목록을 쓰지 않는다. 고친 방은 목록에
-    /// 있는데 값이 낡아서, 그걸로 열면 방금 고친 이름이 그대로 옛것으로 보인다.
+    /// 지금 손에 있는 목록은 쓰지 않는다. 값이 낡아서, 그걸로 열면 방금 고친 이름이 옛것으로 보인다.
     case reopenEditedRoom(String)
     /// "나중에 만들래요" — 닫고 2주 동안 다시 띄우지 않는다.
     case tapLater
@@ -216,11 +206,10 @@ public func roomListReducer(
             state.rooms = personalFirst(rooms)
             state.pins = pins
 
-            // FR-007 — 방을 만들고 돌아온 길이면 목록만 갱신하고 그 방 상세로 넘어간다.
-            // 유도 시트 판정은 건너뛴다(방을 막 만들었으니 띄울 이유도 없다).
+            // 방을 고치고 돌아온 길이면 목록만 갱신하고 그 방 상세로 넘어간다. 유도 시트 판정은 건너뛴다.
             if let pending = state.pendingOpenRoomID {
                 state.pendingOpenRoomID = nil
-                if let room = state.room(id: pending) {
+                if let room = state.rooms.first(where: { $0.id == pending }) {
                     _ = state.consumeSkipFlag()
                     return .navigate(.openRoomDetail(room))
                 }
@@ -297,14 +286,6 @@ public func roomListReducer(
         case .gate(let action):
             return advanceGate(&state, action, gate)
 
-        // FR-007. 재조회가 이미 끝나 있으면(공유 시트 경로처럼 목록이 살아 있는 경우) 바로 열고,
-        // 아직이면 예약해 두었다가 `.loaded` 에서 연다 — 둘 중 무엇이 먼저 와도 같게 동작한다.
-        case .openCreatedRoom(let roomID):
-            if let room = state.room(id: roomID) {
-                return .navigate(.openRoomDetail(room))
-            }
-            state.pendingOpenRoomID = roomID
-            return .none
         case .reopenEditedRoom(let roomID):
             // 조회는 여기서 내지 않는다 — 편집 화면에서 pop 하면 껍데기의 `.task` 가 이미
             // `.load` 를 낸다. 여기서 한 번 더 내면 같은 응답을 두 번 받는다.
